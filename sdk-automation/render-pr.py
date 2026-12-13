@@ -8,7 +8,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from policy import config
+from policy import SPEC_PATH, config, git_paths
 
 TITLE = re.compile(r"(?:feat!?|fix|chore): (?!\s)[^@#]+")
 
@@ -76,11 +76,20 @@ def render(directory: Path) -> None:
             ["Refresh generator dependencies."],
             "",
         )
-    else:
+    elif git_paths(
+        "diff", "--cached", "--name-only", "-z", "--no-renames", "--", SPEC_PATH
+    ):
         metadata = (
             "chore: sync the upstream OpenAPI contract",
             f"Update the OpenAPI contract without changing the {sdk} SDK implementation.",
             [upstream_title or "Refresh the bundled OpenAPI specification."],
+            "",
+        )
+    else:
+        metadata = (
+            "chore: update internal SDK files",
+            f"Publish internal changes from the validated {sdk} SDK regeneration.",
+            ["Refresh internal SDK files."],
             "",
         )
     if metadata is None:

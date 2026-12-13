@@ -296,7 +296,7 @@ def test_wrapper_adaptations_require_explicit_inclusion(publishing):
     )
 
 
-def test_excluded_test_adaptation_skips_classification(publishing):
+def test_excluded_test_adaptation_uses_internal_metadata(publishing):
     publishing.configure("flat")
     test = publishing.checkout / "product/client_test.src"
     test.write_text("updated tests\n")
@@ -306,6 +306,22 @@ def test_excluded_test_adaptation_skips_classification(publishing):
     assert git(
         publishing.checkout, "show", f"{selected['tree']}:product/client_test.src"
     ) == ("updated tests")
+    result = publishing.run(
+        INCLUDE_WRAPPER_CHANGES="true",
+        VALIDATED_TREE=selected["tree"],
+        UPSTREAM_PR_TITLE="fix: change an upstream endpoint",
+    )
+    assert result.returncode == 0, result.stderr
+    request = publishing.calls()[-1]
+    title = "chore: update internal SDK files"
+    assert request["args"][request["args"].index("--title") + 1] == title
+    assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == title
+    assert (
+        "Publish internal changes from the validated Flat SDK regeneration."
+        in request["body"]
+    )
+    assert "change an upstream endpoint" not in request["body"]
+    assert "--draft" not in request["args"]
 
 
 @pytest.mark.parametrize(
@@ -562,9 +578,9 @@ def test_contract_only_skips_claude_and_cannot_release(publishing, sdk):
     assert selected["classify"] == "false"
     result = publishing.run(PR_METADATA=metadata("feat: misleading feature"))
     assert result.returncode == 0, result.stderr
-    assert git(
-        publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate"
-    ).startswith("chore:")
+    assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == (
+        "chore: sync the upstream OpenAPI contract"
+    )
     assert "--draft" not in publishing.calls()[-1]["args"]
 
 
