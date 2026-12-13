@@ -40,12 +40,22 @@ def validate(sdk):
 
     fields(
         sdk,
-        {"name", "generated", "maintenance", "adaptation", "release"},
+        {
+            "name",
+            "federation_rule_id",
+            "generated",
+            "maintenance",
+            "adaptation",
+            "release",
+        },
         {"regeneration"},
         "policy",
     )
     if not isinstance(sdk["name"], str) or not sdk["name"].strip():
         raise ValueError("name must be a nonempty string")
+    rule = sdk["federation_rule_id"]
+    if not isinstance(rule, str) or not re.fullmatch(r"fdrl_[a-zA-Z0-9]+", rule):
+        raise ValueError("federation_rule_id must be an Anthropic federation rule ID")
     for key in ("generated", "maintenance", "regeneration"):
         strings(sdk.get(key, []), key)
     for key in ("adaptation", "release"):

@@ -50,6 +50,7 @@ The file defines these settings:
 | Setting | Purpose |
 | --- | --- |
 | `name` | SDK display name for generated PRs |
+| `federation_rule_id` | Anthropic federation rule for this SDK repository |
 | `generated` | Generated files included in regeneration and maintenance, and protected during adaptation |
 | `regeneration` (optional), `maintenance` | Additional paths to publish in each mode |
 | `adaptation.include`, `adaptation.exclude` | Handwritten paths the adapter can edit and the publisher can include |
@@ -85,8 +86,10 @@ regeneration automatically.
   expected boolean values for `generated`, `adaptable`, and `release`.
 
 Adaptation and publication use short-lived OIDC credentials for Claude.
-Pass `organization-id`, `workspace-id`, `service-account-id` and `federation-rule`
-from the caller's Actions secrets and grant `id-token: write`. Publication needs `contents: write` and
+The shared organization, workspace and service account identifiers live in
+[`sdk-automation/oidc.json`](sdk-automation/oidc.json). Each SDK supplies its
+own federation rule in its policy. Grant `id-token: write` to both jobs.
+Publication needs `contents: write` and
 `pull-requests: write`. The title check needs `contents: read` for the
 base checkout and `pull-requests: read` for changed paths.
 

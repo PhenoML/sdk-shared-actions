@@ -110,7 +110,11 @@ sdk = config()
 command = sys.argv[1]
 if command == "stage":
     stage(sdk)
-elif command == "adaptation-tools":
+elif command == "claude-config":
+    oidc = json.loads(Path(__file__).with_name("oidc.json").read_text())
+    for key in ("organization_id", "workspace_id", "service_account_id"):
+        output(key, oidc[key])
+    output("federation_rule_id", sdk["federation_rule_id"])
     tools = sdk["adaptation"]["tools"]
     output("tools", "".join(f",Bash({tool}:*)" for tool in tools))
 elif command == "verify-adaptation":

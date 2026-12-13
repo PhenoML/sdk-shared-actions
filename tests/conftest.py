@@ -12,6 +12,7 @@ def sdk_policy():
         flat = sdk == "flat"
         config = {
             "name": "Flat" if flat else "Nested",
+            "federation_rule_id": "fdrl_Flat" if flat else "fdrl_Nested",
             "generated": [
                 "product/generated/client.gen" if flat else "product/generated/*"
             ],

@@ -701,3 +701,36 @@ def test_adaptation_guard(publishing, tmp_path, sdk, path, allowed):
         ["bash", guard, "verify"], check=False, cwd=publishing.checkout, env=env
     )
     assert (result.returncode == 0) == allowed
+
+
+@pytest.mark.parametrize("sdk", ["flat", "nested"])
+def test_claude_config_uses_shared_identifiers_and_committed_rule(
+    publishing, tmp_path, sdk
+):
+    publishing.configure(sdk)
+    (publishing.checkout / ".github/sdk-automation.json").write_text("{}")
+    output = tmp_path / "outputs"
+    automation = SCRIPT.parents[1] / "sdk-automation"
+    subprocess.run(
+        [sys.executable, automation / "run.py", "claude-config"],
+        cwd=publishing.checkout,
+        env=dict(os.environ, GITHUB_OUTPUT=str(output)),
+        check=True,
+    )
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert values.pop("federation_rule_id") == f"fdrl_{sdk.title()}"
+    assert values.pop("tools")
+    assert values == json.loads((automation / "oidc.json").read_text())
+
+
+@pytest.mark.parametrize("rule", [None, "", "wrong", "fdrl_Test\nother=value"])
+def test_invalid_federation_rule_fails_policy_validation(publishing, rule):
+    path = publishing.checkout / ".github/sdk-automation.json"
+    policy = json.loads(path.read_text())
+    policy["federation_rule_id"] = rule
+    path.write_text(json.dumps(policy))
+    git(publishing.checkout, "add", str(path))
+    git(publishing.checkout, "commit", "-m", "Invalid rule")
+    result = publishing.run()
+    assert result.returncode != 0
+    assert "federation_rule_id" in result.stderr

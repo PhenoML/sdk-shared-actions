@@ -5,7 +5,7 @@ git add -A -- .
 tree=$(git write-tree)
 git reset --quiet HEAD -- .
 if [[ "$1" == snapshot ]]; then
-  python3 "$(dirname "${BASH_SOURCE[0]}")/../sdk-automation/run.py" adaptation-tools
+  python3 "$(dirname "${BASH_SOURCE[0]}")/../sdk-automation/run.py" claude-config
   echo "tree=$tree" >> "$GITHUB_OUTPUT"
   exit 0
 fi
