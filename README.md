@@ -58,7 +58,10 @@ and Release Please workflow.
   and after generating metadata. Regeneration updates `sdk/regenerate`.
   Maintenance creates an isolated branch for each run.
 - `check-sdk-release-title` uses `pull-requests: read` on PR events, including
-  edits, to flag release prefixes on workflow, contract and tooling changes.
+  edits. Set `release-type` to `go` or `python` to match the SDK's Release
+  Please configuration. The action checks the default PR-title squash message
+  and any Release Please commit override. It flags internal-only changes
+  when the configured strategy would use that message in a release.
 
 Adaptation and publication take `sdk` (`go` or `python`) and `federation-rule`
 (the caller's Anthropic rule ID). The caller grants `id-token: write` for
@@ -69,5 +72,6 @@ diffs during publication. Changes to SDK code or Go module requirements get
 a structured classification. Invalid metadata opens a draft with a provisional
 `chore:` title and preserves review status on existing PRs.
 
-Run `python -m pytest tests` with pytest installed. Tests use local Git
-remotes and a fake GitHub CLI.
+With Node.js 24 and pytest installed, run
+`npm ci --prefix check-sdk-release-title --ignore-scripts`, then
+`python -m pytest tests`. Tests use local Git remotes and a fake GitHub CLI.

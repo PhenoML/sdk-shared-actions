@@ -1,0 +1,7 @@
+{
+  "name": "check-sdk-release-title",
+  "private": true,
+  "dependencies": {
+    "release-please": "17.6.0"
+  }
+}
