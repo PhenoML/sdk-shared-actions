@@ -2,22 +2,24 @@
 
 import base64
 import gzip
+import hashlib
+import json
 import os
-import re
 import zlib
 from pathlib import Path
 
 from policy import SPEC_PATH
 
-if not re.fullmatch(r"[a-fA-F0-9]{7,64}", os.environ.get("SPEC_SHA", "")):
-    raise SystemExit("spec_sha must be a hexadecimal commit or content identifier")
-
-encoding = os.environ.get("SPEC_ENCODING") or "base64"
+# Read the event file directly so the encoded spec stays out of step logs.
+payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())[
+    "client_payload"
+]
+encoding = payload.get("spec_encoding") or "base64"
 if encoding not in ("base64", "gzip+base64"):
     raise SystemExit("spec_encoding must be base64 or gzip+base64")
 try:
-    spec = base64.b64decode(os.environ.get("SPEC_B64", ""), validate=True)
-except ValueError:
+    spec = base64.b64decode(payload.get("spec_b64", ""), validate=True)
+except (TypeError, ValueError):
     raise SystemExit("spec_b64 must be a valid base64 OpenAPI document") from None
 if encoding == "gzip+base64":
     try:
@@ -28,4 +30,6 @@ if encoding == "gzip+base64":
         ) from None
 if not spec:
     raise SystemExit("spec_b64 must contain the upstream OpenAPI document")
+if hashlib.sha256(spec).hexdigest() != payload.get("spec_sha"):
+    raise SystemExit("spec_sha must match the SHA-256 of the decoded OpenAPI document")
 Path(SPEC_PATH).write_bytes(spec)

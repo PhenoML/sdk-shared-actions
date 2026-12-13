@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -84,7 +85,7 @@ if args[:2] == ["pr", "list"]:
         "GITHUB_EVENT_NAME": "repository_dispatch",
         "SPEC_SHA": "deadbeef",
         "PHENOSTORE_SHA": "deadbeef" * 5,
-        "UPSTREAM_PR_TITLE": "",
+        "UPSTREAM_PR_TITLE": "feat: confidential canary",
         "PR_METADATA": "",
         "TEST_GH_CALLS": str(calls),
     }
@@ -208,10 +209,13 @@ def test_create_pr_commits_only_generated_changes(publishing, event):
     request = publishing.calls()[-1]
     assert request["args"][:2] == ["pr", "create"]
     assert request["args"][request["args"].index("--head") + 1] == "sdk/regenerate"
-    assert "OpenAPI spec identifier `deadbeef`" in request["body"]
-    assert (
-        f"https://example.com/upstream/spec/commit/{'deadbeef' * 5}" in request["body"]
-    )
+    if event == "repository_dispatch":
+        digest = hashlib.sha256(b"updated spec\n").hexdigest()
+        assert f"OpenAPI spec SHA-256 `{digest}`" in request["body"]
+    else:
+        assert "Regenerated from the committed OpenAPI spec." in request["body"]
+    assert "deadbeef" not in request["body"]
+    assert "confidential canary" not in json.dumps(request)
     assert "--draft" in request["args"]
 
 
@@ -223,8 +227,6 @@ def test_update_existing_pr(publishing):
     (publishing.checkout / "api/openapi.yaml").write_text("newer spec\n")
     result = publishing.run(
         TEST_PR_NUMBER="42",
-        SPEC_SHA="",
-        PHENOSTORE_SHA="",
         GITHUB_EVENT_NAME="repository_dispatch",
         PR_METADATA=metadata("fix: correct response parsing"),
     )
@@ -238,7 +240,7 @@ def test_update_existing_pr(publishing):
     )
     request = publishing.calls()[-1]
     assert request["args"][:3] == ["pr", "edit", "42"]
-    assert "Regenerated from the committed OpenAPI spec." in request["body"]
+    assert hashlib.sha256(b"newer spec\n").hexdigest() in request["body"]
     assert "--draft" not in request["args"]
     assert request["args"][request["args"].index("--title") + 1] == (
         "fix: correct response parsing"
@@ -452,14 +454,13 @@ def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
         "fix: control\rcharacter",
     ],
 )
-def test_missing_or_invalid_title_uses_upstream_context_in_draft(publishing, title):
+def test_missing_or_invalid_title_uses_public_diff_in_draft(publishing, title):
     publishing.change()
     result = publishing.run(
         PR_METADATA=metadata(title),
-        UPSTREAM_PR_TITLE="docs: describe Last-Modified as an HTTP date",
     )
     assert result.returncode == 0, result.stderr
-    fallback = "chore: describe Last-Modified as an HTTP date"
+    fallback = "chore: review Nested SDK regeneration"
     assert (
         git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == fallback
     )
@@ -468,10 +469,7 @@ def test_missing_or_invalid_title_uses_upstream_context_in_draft(publishing, tit
     assert "--draft" in request["args"]
     assert "Review the regenerated Nested SDK" in request["body"]
     assert "## Changelog" in request["body"]
-    assert (
-        "Latest upstream change: docs: describe Last-Modified as an HTTP date."
-        in request["body"]
-    )
+    assert "confidential canary" not in json.dumps(request)
     assert "api/openapi.yaml" in request["body"]
     assert "Automatic release classification was unavailable" in request["body"]
     assert "::warning::" in result.stdout
@@ -582,6 +580,7 @@ def test_contract_only_skips_claude_and_cannot_release(publishing, sdk):
         "chore: sync the upstream OpenAPI contract"
     )
     assert "--draft" not in publishing.calls()[-1]["args"]
+    assert "confidential canary" not in json.dumps(publishing.calls())
 
 
 def test_manual_changes_preserve_pending_upstream_pr(publishing):

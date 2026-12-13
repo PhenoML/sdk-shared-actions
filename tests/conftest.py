@@ -12,7 +12,6 @@ def sdk_policy():
         flat = sdk == "flat"
         config = {
             "name": "Flat" if flat else "Nested",
-            "upstream": "https://example.com/upstream/spec",
             "generated": [
                 "product/generated/client.gen" if flat else "product/generated/*"
             ],

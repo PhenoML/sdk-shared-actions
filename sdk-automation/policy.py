@@ -40,13 +40,12 @@ def validate(sdk):
 
     fields(
         sdk,
-        {"name", "upstream", "generated", "maintenance", "adaptation", "release"},
+        {"name", "generated", "maintenance", "adaptation", "release"},
         {"regeneration"},
         "policy",
     )
-    for key in ("name", "upstream"):
-        if not isinstance(sdk[key], str) or not sdk[key].strip():
-            raise ValueError(f"{key} must be a nonempty string")
+    if not isinstance(sdk["name"], str) or not sdk["name"].strip():
+        raise ValueError("name must be a nonempty string")
     for key in ("generated", "maintenance", "regeneration"):
         strings(sdk.get(key, []), key)
     for key in ("adaptation", "release"):

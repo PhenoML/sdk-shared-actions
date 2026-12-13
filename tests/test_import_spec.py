@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import gzip
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -22,16 +24,18 @@ def importing(tmp_path):
     spec_file.write_bytes(b"original\n")
 
     def run(payload, **settings):
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith("SPEC_")
+        event = tmp_path / "event.json"
+        data = {
+            "spec_b64": payload,
+            "spec_sha": hashlib.sha256(SPEC).hexdigest(),
+            **settings,
         }
+        event.write_text(json.dumps({"client_payload": data}))
         result = subprocess.run(
             [sys.executable, str(SCRIPT)],
             cwd=tmp_path,
             check=False,
-            env={**env, "SPEC_SHA": "deadbeef", "SPEC_B64": payload, **settings},
+            env={**os.environ, "GITHUB_EVENT_PATH": str(event)},
             capture_output=True,
             text=True,
         )
@@ -43,7 +47,7 @@ def importing(tmp_path):
 @pytest.mark.parametrize("encoding", [None, "", "base64", "gzip+base64"])
 def test_import_spec(importing, encoding):
     data = gzip.compress(SPEC) if encoding == "gzip+base64" else SPEC
-    settings = {} if encoding is None else {"SPEC_ENCODING": encoding}
+    settings = {} if encoding is None else {"spec_encoding": encoding}
     result, spec = importing(base64.b64encode(data).decode(), **settings)
     assert result.returncode == 0, result.stderr
     assert spec == SPEC
@@ -53,19 +57,25 @@ def test_import_spec(importing, encoding):
     ("payload", "settings"),
     [
         ("", {}),
+        (base64.b64encode(SPEC).decode(), {"spec_sha": "a" * 64}),
+        (base64.b64encode(SPEC).decode(), {"spec_sha": "deadbeef"}),
+        (
+            base64.b64encode(gzip.compress(SPEC)).decode(),
+            {"spec_encoding": "gzip+base64", "spec_sha": "0" * 64},
+        ),
         ("invalid!", {}),
-        (base64.b64encode(SPEC).decode(), {"SPEC_SHA": ""}),
-        (base64.b64encode(SPEC).decode(), {"SPEC_SHA": "../../escape"}),
-        (base64.b64encode(SPEC).decode(), {"SPEC_SHA": "a" * 65}),
-        (base64.b64encode(SPEC).decode(), {"SPEC_ENCODING": "unknown"}),
-        (base64.b64encode(SPEC).decode(), {"SPEC_ENCODING": "gzip+base64"}),
+        (base64.b64encode(SPEC).decode(), {"spec_sha": ""}),
+        (base64.b64encode(SPEC).decode(), {"spec_sha": "../../escape"}),
+        (base64.b64encode(SPEC).decode(), {"spec_sha": "a" * 65}),
+        (base64.b64encode(SPEC).decode(), {"spec_encoding": "unknown"}),
+        (base64.b64encode(SPEC).decode(), {"spec_encoding": "gzip+base64"}),
         (
             base64.b64encode(gzip.compress(b"")).decode(),
-            {"SPEC_ENCODING": "gzip+base64"},
+            {"spec_encoding": "gzip+base64"},
         ),
         (
             base64.b64encode(gzip.compress(SPEC)[:-4]).decode(),
-            {"SPEC_ENCODING": "gzip+base64"},
+            {"spec_encoding": "gzip+base64"},
         ),
     ],
 )

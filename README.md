@@ -49,7 +49,7 @@ The file defines these settings:
 
 | Setting | Purpose |
 | --- | --- |
-| `name`, `upstream` | SDK display name and upstream repository URL for generated PRs |
+| `name` | SDK display name for generated PRs |
 | `generated` | Generated files included in regeneration and maintenance, and protected during adaptation |
 | `regeneration` (optional), `maintenance` | Additional paths to publish in each mode |
 | `adaptation.include`, `adaptation.exclude` | Handwritten paths the adapter can edit and the publisher can include |
@@ -63,7 +63,10 @@ inclusions. The policy is validated before its rules can be applied.
 regeneration automatically.
 
 - `import-dispatched-openapi-spec` decodes a `spec-updated` dispatch. Manual
-  runs use the committed spec.
+  runs use the committed spec. Send only the public contract as `spec_b64`,
+  its `spec_encoding` (`base64` or `gzip+base64`) and `spec_sha`, the lowercase
+  SHA-256 of the original file. The importer checks the digest before writing.
+  PR descriptions use the staged SDK diff and the contract digest.
 - `adapt-generated-sdk` reads the SDK's adaptation prompt
   `.github/prompts/adapt-to-generated-changes.md` after a regeneration
   compatibility failure. Re-run SDK validation on the adapted files.
@@ -81,8 +84,9 @@ regeneration automatically.
   `.github/sdk-automation-tests.json`, map representative paths to the
   expected boolean values for `generated`, `adaptable`, and `release`.
 
-Adaptation and publication take the SDK's `federation-rule` and need
-`id-token: write` for Claude. Publication needs `contents: write` and
+Adaptation and publication use short-lived OIDC credentials for Claude.
+Pass `organization-id`, `workspace-id`, `service-account-id` and `federation-rule`
+from the caller's Actions secrets and grant `id-token: write`. Publication needs `contents: write` and
 `pull-requests: write`. The title check needs `contents: read` for the
 base checkout and `pull-requests: read` for changed paths.
 

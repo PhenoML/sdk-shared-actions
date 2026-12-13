@@ -1,5 +1,6 @@
 """Render PR metadata for the staged regeneration diff."""
 
+import hashlib
 import json
 import os
 import re
@@ -60,12 +61,7 @@ def markdown(text: str) -> str:
 
 
 def render(directory: Path) -> None:
-    upstream_title = os.environ.get("UPSTREAM_PR_TITLE", "")
-    if not single_line(upstream_title, 256):
-        upstream_title = ""
-
-    settings = config()
-    sdk = settings["name"]
+    sdk = config()["name"]
     maintenance = os.environ["MODE"] == "maintenance"
     if os.environ["CLASSIFY"] != "false":
         metadata = read_metadata()
@@ -82,7 +78,7 @@ def render(directory: Path) -> None:
         metadata = (
             "chore: sync the upstream OpenAPI contract",
             f"Update the OpenAPI contract without changing the {sdk} SDK implementation.",
-            [upstream_title or "Refresh the bundled OpenAPI specification."],
+            ["Refresh the bundled OpenAPI specification."],
             "",
         )
     else:
@@ -96,46 +92,30 @@ def render(directory: Path) -> None:
         print(
             "::warning::PR metadata unavailable or invalid. Review the release classification."
         )
-        upstream_subject = re.sub(r"^[\w-]+(?:\([^)]*\))?!?:\s+", "", upstream_title)
-        subject = textwrap.shorten(upstream_subject, width=65, placeholder="...")
-        title = f"chore: {subject}"
-        if subject == "..." or not TITLE.fullmatch(title):
-            title = f"chore: review {sdk} SDK regeneration"
+        title = f"chore: review {sdk} SDK regeneration"
         summary = f"Review the regenerated {sdk} SDK and its release classification."
         stat = subprocess.check_output(
             ["git", "diff", "--cached", "--stat"], text=True
         ).rstrip()
-        changelog = (
-            f"Latest upstream change: {markdown(upstream_title)}.\n\n"
-            if upstream_title
-            else ""
-        )
-        changelog += textwrap.indent(stat, "    ")
+        changelog = textwrap.indent(stat, "    ")
         migration = ""
         (directory / "draft").touch()
     else:
         title, summary, entries, migration = metadata
         changelog = "\n".join(f"- {markdown(entry)}" for entry in entries)
 
-    spec = os.environ.get("SPEC_SHA", "")
-    upstream_sha = os.environ.get("PHENOSTORE_SHA", "")
-    provenance = []
-    if re.fullmatch(r"[a-fA-F0-9]{40}", upstream_sha):
-        url = f"{settings['upstream']}/commit/{upstream_sha}"
-        provenance.append(f"- Upstream commit [`{upstream_sha[:12]}`]({url})")
-    if re.fullmatch(r"[a-fA-F0-9]{7,64}", spec):
-        provenance.append(f"- OpenAPI spec identifier `{spec}`")
-    if not provenance:
-        provenance.append(
-            "- Generator maintenance using the committed OpenAPI spec."
-            if maintenance
-            else "- Regenerated from the committed OpenAPI spec."
-        )
+    if maintenance:
+        source = "Generator maintenance using the committed OpenAPI spec."
+    elif os.environ.get("GITHUB_EVENT_NAME") == "repository_dispatch":
+        spec = subprocess.check_output(["git", "show", f":{SPEC_PATH}"])
+        source = f"OpenAPI spec SHA-256 `{hashlib.sha256(spec).hexdigest()}`"
+    else:
+        source = "Regenerated from the committed OpenAPI spec."
 
     sections = [f"## Summary\n\n{markdown(summary)}", f"## Changelog\n\n{changelog}"]
     if migration:
         sections.append(f"## Migration\n\n{markdown(migration)}")
-    sections.append("## Source\n\n" + "\n".join(provenance))
+    sections.append(f"## Source\n\n{source}")
     validation = "SDK validation passed before publication."
     sections.append(
         f"## Testing\n\n- [x] {validation}\n"
