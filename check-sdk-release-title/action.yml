@@ -17,17 +17,23 @@ runs:
       with:
         node-version: "24"
         package-manager-cache: false
+    - name: Check changed paths
+      id: paths
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INTERNAL_PATHS: ${{ inputs.internal-paths }}
+      run: node "$GITHUB_ACTION_PATH/check.cjs" --paths
     - name: Install Release Please
       id: release-please
-      if: inputs.release-please-workflow != ''
+      if: steps.paths.outputs.internal == 'true' && inputs.release-please-workflow != ''
       shell: bash
       env:
         RELEASE_WORKFLOW: ${{ inputs.release-please-workflow }}
       run: bash "$GITHUB_ACTION_PATH/install-release-please.sh"
     - name: Check SDK release title
+      if: steps.paths.outputs.internal == 'true'
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
-        INTERNAL_PATHS: ${{ inputs.internal-paths }}
         RELEASE_PLEASE_DIRECTORY: ${{ steps.release-please.outputs.directory || inputs.release-please-directory }}
       run: node "$GITHUB_ACTION_PATH/check.cjs"

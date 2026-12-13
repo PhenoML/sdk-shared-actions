@@ -1,21 +1,29 @@
 const {execFileSync} = require('node:child_process');
-const {readFileSync} = require('node:fs');
+const {appendFileSync, readFileSync} = require('node:fs');
 const {createRequire} = require('node:module');
 const {posix, resolve} = require('node:path');
 
-async function main() {
-  const {GITHUB_EVENT_PATH, GITHUB_REPOSITORY, INTERNAL_PATHS, RELEASE_PLEASE_DIRECTORY} = process.env;
-  const {pull_request: pr} = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
+function checkPaths(number) {
+  const {GITHUB_OUTPUT, GITHUB_REPOSITORY, INTERNAL_PATHS} = process.env;
   const patterns = (INTERNAL_PATHS ?? '').split('\n').map(line => line.trim()).filter(Boolean);
-  if (!pr || !patterns.length) {
-    throw new Error('Run on a pull request and specify internal-paths.');
-  }
+  if (!patterns.length) throw new Error('Specify internal-paths.');
   const paths = execFileSync('gh', [
     'api', '--paginate',
-    `repos/${GITHUB_REPOSITORY}/pulls/${pr.number}/files?per_page=100`,
+    `repos/${GITHUB_REPOSITORY}/pulls/${number}/files?per_page=100`,
     '--jq', '.[] | (.filename, (.previous_filename // empty)) | @json',
   ], {encoding: 'utf8'}).trimEnd().split('\n').map(line => JSON.parse(line));
-  if (!paths.every(path => patterns.some(pattern => posix.matchesGlob(path, pattern)))) return;
+  const internal = paths.every(path => patterns.some(pattern => posix.matchesGlob(path, pattern)));
+  appendFileSync(GITHUB_OUTPUT, `internal=${internal}\n`);
+}
+
+async function main() {
+  const {GITHUB_EVENT_PATH, GITHUB_REPOSITORY, RELEASE_PLEASE_DIRECTORY} = process.env;
+  const {pull_request: pr} = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
+  if (!pr) throw new Error('Run on a pull request.');
+  if (process.argv[2] === '--paths') {
+    checkPaths(pr.number);
+    return;
+  }
 
   const requireConsumer = createRequire(resolve(RELEASE_PLEASE_DIRECTORY, 'package.json'));
   const {Manifest} = requireConsumer('release-please');

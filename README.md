@@ -63,7 +63,8 @@ and Release Please workflow.
   `internal-paths` as newline-separated globs, such as `tests/**` or
   `**/*_test.go`. The action flags a releasable squash message only when
   every changed path, including both sides of renames, matches those globs.
-  It uses Release Please installed in the consumer checkout by default.
+  The action loads Release Please only after all paths match. It uses the
+  consumer checkout's installation by default.
   Set `release-please-directory` if the installation is elsewhere. If the
   SDK releases with `release-please-action`, set `release-please-workflow`
   to that workflow's path. The check installs from the action ref's npm

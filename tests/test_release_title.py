@@ -20,16 +20,19 @@ SCRIPT = Path(__file__).resolve().parents[1] / "check-sdk-release-title/check.cj
         ("docs: clarify tooling", "README.md", True),
         ("ci: upgrade action", ".github/workflows/ci.yml", True),
         ("chore: sync contract", "api/openapi.yaml", True),
-        (
-            "feat!: support new endpoint",
-            "api/openapi.yaml\nphenostore/gen/client.py",
-            True,
-        ),
-        ("fix: upgrade runtime", "go.mod\ntools/go.mod", True),
     ],
 )
 def test_title(tmp_path, title, paths, allowed):
     check_title(tmp_path, title, paths, allowed)
+
+
+@pytest.mark.parametrize(
+    "paths", ["api/openapi.yaml\nphenostore/gen/client.py", "go.mod\ntools/go.mod"]
+)
+def test_sdk_changes_skip_release_please(tmp_path, paths):
+    check_title(
+        tmp_path, "feat!: support new endpoint", paths, True, internal_only=False
+    )
 
 
 @pytest.mark.parametrize("title", ["docs: clarify tooling", "deps: upgrade tooling"])
@@ -38,7 +41,13 @@ def test_python_release_types(tmp_path, title):
 
 
 def test_consumer_controls_which_go_tests_are_internal(tmp_path):
-    check_title(tmp_path, "fix: deflake client test", "phenostore/client_test.go", True)
+    check_title(
+        tmp_path,
+        "fix: deflake client test",
+        "phenostore/client_test.go",
+        True,
+        internal_only=False,
+    )
     check_title(
         tmp_path,
         "fix: deflake client test",
@@ -67,6 +76,7 @@ def check_title(
     sdk="go",
     body="",
     internal_paths=".github/**\napi/openapi.yaml\ntools/**\n**/*.md",
+    internal_only=True,
 ):
     gh = tmp_path / "gh"
     gh.write_text('#!/bin/sh\nprintf "%s\\n" "$FILES"\n')
@@ -88,6 +98,7 @@ def check_title(
             }
         )
     )
+    output = tmp_path / "github-output"
     env = dict(
         os.environ,
         INTERNAL_PATHS=internal_paths,
@@ -96,9 +107,24 @@ def check_title(
         ),
         FILES="\n".join(json.dumps(path) for path in paths.splitlines()),
         GITHUB_EVENT_PATH=str(event),
+        GITHUB_OUTPUT=str(output),
         GITHUB_REPOSITORY="example/sdk",
         PATH=f"{tmp_path}:{os.environ['PATH']}",
     )
+    output.write_text("")
+    filtered = subprocess.run(
+        ["node", SCRIPT, "--paths"],
+        env=dict(env, RELEASE_PLEASE_DIRECTORY=str(tmp_path / "missing")),
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert filtered.returncode == 0, filtered.stderr
+    assert output.read_text() == f"internal={str(internal_only).lower()}\n"
+    if not internal_only:
+        return
+
     result = subprocess.run(
         ["node", SCRIPT],
         env=env,
