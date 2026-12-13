@@ -37,3 +37,37 @@ Shared GitHub Actions and reusable workflows for the Phenoml SDK repos.
   one commit. SDK repos call this instead of separate bundle/extract
   workflows, which could race (extract reading a stale spec) and never
   self-heal. See the workflow header for inputs.
+
+## Phenostore SDK automation
+
+The Go and Python clients use these composite actions on Ubuntu with Git,
+Python 3.11+, and the GitHub CLI. Keep the caller on a clean checkout of
+`main`. Each SDK owns its generator, wrapper instructions, validation commands
+and Release Please workflow.
+
+- `import-dispatched-openapi-spec` decodes a `spec-updated` dispatch. Manual
+  runs use the committed spec and skip this step.
+- `adapt-generated-sdk` runs after a compatibility failure. It reads the
+  caller's `.github/prompts/adapt-to-generated-changes.md` and rejects edits
+  outside the handwritten files. Run the SDK checks again before publishing.
+- `find-generator-pr` returns an open maintenance branch as `branch`. Skip
+  the upgrade and publication when this output is nonempty.
+- `publish-sdk-regeneration` accepts `mode: regeneration` (default) or
+  `maintenance`. Set `adapted: 'true'` only after validating wrapper changes.
+  The action selects the SDK files and compares their staged Git tree before
+  and after generating metadata. Regeneration updates `sdk/regenerate`.
+  Maintenance creates an isolated branch for each run.
+- `check-sdk-release-title` uses `pull-requests: read` on PR events, including
+  edits, to flag release prefixes on workflow, contract and tooling changes.
+
+Adaptation and publication take `sdk` (`go` or `python`) and `federation-rule`
+(the caller's Anthropic rule ID). The caller grants `id-token: write` for
+Claude and `contents: write` and `pull-requests: write` for publishing.
+Authorize the generation and maintenance workflows and their event types
+in the federation rules. No prompt runs for empty, spec-only or tooling-only
+diffs during publication. Changes to SDK code or Go module requirements get
+a structured classification. Invalid metadata opens a draft with a provisional
+`chore:` title and preserves review status on existing PRs.
+
+Run `python -m pytest tests` with pytest installed. Tests use local Git
+remotes and a fake GitHub CLI.

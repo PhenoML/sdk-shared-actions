@@ -1,0 +1,35 @@
+name: Adapt Phenostore SDK
+description: Repair handwritten SDK compatibility after regeneration
+inputs:
+  sdk:
+    description: Phenostore SDK (go or python)
+    required: true
+  federation-rule:
+    description: Repository-specific Anthropic OIDC federation rule
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: before
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/guard.sh" snapshot
+    - name: Adapt wrapper to generated changes
+      id: adapt
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      with:
+        show_full_output: ${{ runner.debug == '1' }}
+        anthropic_organization_id: 3d765a0f-2011-4f41-ae8b-2c149547f81c
+        anthropic_federation_rule_id: ${{ inputs.federation-rule }}
+        anthropic_service_account_id: svac_013MTiyRpDp6bsxf1589G3As
+        anthropic_workspace_id: wrkspc_016wWcB4rGaSpRjCjwwQhcD4
+        anthropic_oidc_audience: https://api.anthropic.com
+        github_token: ${{ github.token }}
+        prompt: Read and follow the instructions in .github/prompts/adapt-to-generated-changes.md
+        claude_args: >-
+          --model opus --max-turns 40 --permission-mode dontAsk
+          --allowedTools "Read,Edit,Write,Glob,Grep,Bash(make:*),Bash(${{ inputs.sdk == 'go' && 'go' || 'uv' }}:*),Bash(git diff:*),Bash(git status:*)"
+    - shell: bash
+      env:
+        BEFORE: ${{ steps.before.outputs.tree }}
+        SDK: ${{ inputs.sdk }}
+      run: bash "$GITHUB_ACTION_PATH/guard.sh" verify

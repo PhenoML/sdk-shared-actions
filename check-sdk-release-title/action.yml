@@ -1,0 +1,11 @@
+name: Check SDK release title
+description: Catch release-triggering squash titles on internal SDK changes
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh"

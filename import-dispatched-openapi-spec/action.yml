@@ -1,0 +1,11 @@
+name: Import dispatched OpenAPI spec
+description: Decode the Phenostore spec-updated payload into api/openapi.yaml
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SPEC_B64: ${{ github.event.client_payload.spec_b64 }}
+        SPEC_ENCODING: ${{ github.event.client_payload.spec_encoding }}
+        SPEC_SHA: ${{ github.event.client_payload.spec_sha }}
+      run: python3 "$GITHUB_ACTION_PATH/import-spec.py"

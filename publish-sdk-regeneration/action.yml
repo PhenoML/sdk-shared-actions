@@ -1,0 +1,71 @@
+name: Publish Phenostore SDK changes
+description: Classify the validated diff and create or update the SDK pull request
+inputs:
+  sdk:
+    description: Phenostore SDK (go or python)
+    required: true
+  federation-rule:
+    description: Repository-specific Anthropic OIDC federation rule
+    required: true
+  mode:
+    description: regeneration or maintenance
+    default: regeneration
+  adapted:
+    description: Include validated handwritten changes
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: changes
+      shell: bash
+      env:
+        SDK: ${{ inputs.sdk }}
+        MODE: ${{ inputs.mode }}
+        INCLUDE_WRAPPER_CHANGES: ${{ inputs.adapted }}
+      run: bash "$GITHUB_ACTION_PATH/open-regeneration-pr.sh" --check
+    - id: instructions
+      if: steps.changes.outputs.classify == 'true'
+      shell: bash
+      run: |
+        {
+          echo 'prompt<<PROMPT_END'
+          cat "$GITHUB_ACTION_PATH/generate-pr-metadata.md"
+          echo 'PROMPT_END'
+        } >> "$GITHUB_OUTPUT"
+    - name: Draft regeneration PR metadata
+      id: metadata
+      if: steps.changes.outputs.classify == 'true'
+      continue-on-error: true
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      env:
+        UPSTREAM_PR_TITLE: ${{ github.event.client_payload.pr_title }}
+      with:
+        show_full_output: ${{ runner.debug == '1' }}
+        anthropic_organization_id: 3d765a0f-2011-4f41-ae8b-2c149547f81c
+        anthropic_federation_rule_id: ${{ inputs.federation-rule }}
+        anthropic_service_account_id: svac_013MTiyRpDp6bsxf1589G3As
+        anthropic_workspace_id: wrkspc_016wWcB4rGaSpRjCjwwQhcD4
+        anthropic_oidc_audience: https://api.anthropic.com
+        github_token: ${{ github.token }}
+        prompt: |
+          SDK language: ${{ inputs.sdk }}
+          Change source: ${{ inputs.mode }}
+          ${{ steps.instructions.outputs.prompt }}
+        claude_args: >-
+          --model claude-sonnet-4-6 --max-turns 10 --permission-mode dontAsk
+          --tools "Read,Bash"
+          --allowedTools "Read,Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git diff --cached -- *),Bash(printenv UPSTREAM_PR_TITLE)"
+          --json-schema '{"type":"object","properties":{"title":{"type":"string"},"summary":{"type":"string"},"changelog":{"type":"array","items":{"type":"string"}},"migration":{"type":"string"}},"required":["title","summary","changelog","migration"],"additionalProperties":false}'
+    - shell: bash
+      env:
+        SDK: ${{ inputs.sdk }}
+        MODE: ${{ inputs.mode }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        SPEC_SHA: ${{ github.event.client_payload.spec_sha }}
+        PHENOSTORE_SHA: ${{ github.event.client_payload.phenostore_sha }}
+        UPSTREAM_PR_TITLE: ${{ github.event.client_payload.pr_title }}
+        INCLUDE_WRAPPER_CHANGES: ${{ inputs.adapted }}
+        VALIDATED_TREE: ${{ steps.changes.outputs.tree }}
+        PR_METADATA: ${{ steps.metadata.outcome == 'success' && steps.metadata.outputs.structured_output || '' }}
+      run: bash "$GITHUB_ACTION_PATH/open-regeneration-pr.sh"
