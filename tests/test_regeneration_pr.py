@@ -251,12 +251,13 @@ def test_fallback_updates_existing_pr_without_changing_draft_status(publishing):
 
 def test_validated_wrapper_adaptations_are_committed(publishing):
     publishing.change()
-    for name in [
+    wrapper_paths = [
         "phenostore/client.py",
         "tests/test_client.py",
         "examples/basic.py",
         "README.md",
-    ]:
+    ]
+    for name in wrapper_paths:
         (publishing.checkout / name).write_text("adapted\n")
     (publishing.checkout / "tests/test_new_contract.py").write_text(
         "new regression coverage\n"
@@ -267,12 +268,7 @@ def test_validated_wrapper_adaptations_are_committed(publishing):
 
     result = publishing.run(INCLUDE_WRAPPER_CHANGES="true")
     assert result.returncode == 0, result.stderr
-    for name in [
-        "phenostore/client.py",
-        "tests/test_client.py",
-        "examples/basic.py",
-        "README.md",
-    ]:
+    for name in wrapper_paths:
         assert git(publishing.remote, "show", f"sdk/regenerate:{name}") == "adapted"
     assert git(
         publishing.remote, "show", "sdk/regenerate:tests/test_new_contract.py"

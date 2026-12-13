@@ -64,22 +64,22 @@ def render(directory: Path) -> None:
 
     sdk = {"go": "Go", "python": "Python"}[os.environ["SDK"]]
     maintenance = os.environ["MODE"] == "maintenance"
-    metadata = read_metadata()
-    if os.environ["CLASSIFY"] == "false":
-        if maintenance:
-            metadata = (
-                "chore: refresh SDK generator tooling",
-                f"Update the {sdk} generator tooling without changing the generated client.",
-                ["Refresh generator dependencies."],
-                "",
-            )
-        else:
-            metadata = (
-                "chore: sync the upstream OpenAPI contract",
-                f"Update the OpenAPI contract without changing the {sdk} SDK implementation.",
-                [upstream_title or "Refresh the bundled OpenAPI specification."],
-                "",
-            )
+    if os.environ["CLASSIFY"] != "false":
+        metadata = read_metadata()
+    elif maintenance:
+        metadata = (
+            "chore: refresh SDK generator tooling",
+            f"Update the {sdk} generator tooling without changing the generated client.",
+            ["Refresh generator dependencies."],
+            "",
+        )
+    else:
+        metadata = (
+            "chore: sync the upstream OpenAPI contract",
+            f"Update the OpenAPI contract without changing the {sdk} SDK implementation.",
+            [upstream_title or "Refresh the bundled OpenAPI specification."],
+            "",
+        )
     if metadata is None:
         print(
             "::warning::PR metadata unavailable or invalid. Review the release classification."

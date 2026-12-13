@@ -26,21 +26,21 @@ if [[ -n "${VALIDATED_TREE:-}" && "$tree" != "$VALIDATED_TREE" ]]; then
   exit 1
 fi
 
+changed=true
+if git diff --cached --quiet; then
+  changed=false
+fi
 if [[ "${1:-}" == "--check" ]]; then
-  echo "classify=$CLASSIFY" >> "${GITHUB_OUTPUT:?}"
-  echo "tree=$tree" >> "${GITHUB_OUTPUT:?}"
-  if git diff --cached --quiet; then
-    echo "changed=false" >> "$GITHUB_OUTPUT"
+  printf 'classify=%s\ntree=%s\nchanged=%s\n' "$CLASSIFY" "$tree" "$changed" >> "${GITHUB_OUTPUT:?}"
+  if [[ "$changed" == false ]]; then
     echo "SDK and spec already match main."
-  else
-    echo "changed=true" >> "$GITHUB_OUTPUT"
   fi
   exit 0
 fi
 
 : "${GH_REPO:?GH_REPO must identify the SDK repository}"
 if [[ "$MODE" == maintenance ]]; then
-  if git diff --cached --quiet; then
+  if [[ "$changed" == false ]]; then
     echo "Generator and client already match main."
     exit 0
   fi
@@ -53,7 +53,7 @@ pr_number=$(gh pr list --repo "$GH_REPO" --base main --head "$branch" \
   --state open --json number,isCrossRepository \
   --jq 'map(select(.isCrossRepository == false))[0].number // empty')
 
-if git diff --cached --quiet; then
+if [[ "$changed" == false ]]; then
   echo "SDK and spec already match main."
   # Only an upstream dispatch supplies the spec needed to identify an obsolete PR.
   if [[ -n "$pr_number" && "${GITHUB_EVENT_NAME:-}" == "repository_dispatch" ]]; then
@@ -73,23 +73,23 @@ python3 "$(dirname "${BASH_SOURCE[0]}")/render-regeneration-pr.py" "$metadata_di
 title=$(< "$metadata_dir/title")
 body_file="$metadata_dir/body.md"
 
-# An empty expected SHA requires a new branch; an existing SHA guards against
-# overwriting a concurrent push. Only this automation's branch is replaced.
-remote_sha=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+# Maintenance requires a new branch. Regeneration leases the current remote tip
+# so a concurrent push cannot be overwritten.
+remote_sha=""
+if [[ "$MODE" == regeneration ]]; then
+  remote_sha=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+fi
 git switch -C "$branch"
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git commit -m "$title"
-if [[ "$MODE" == maintenance ]]; then remote_sha=""; fi
 git push --force-with-lease="refs/heads/$branch:$remote_sha" \
   origin "HEAD:refs/heads/$branch"
 
 if [[ -n "$pr_number" ]]; then
   gh pr edit "$pr_number" --repo "$GH_REPO" --title "$title" --body-file "$body_file"
-elif [[ -f "$metadata_dir/draft" ]]; then
-  gh pr create --repo "$GH_REPO" --base main --head "$branch" --draft \
-    --title "$title" --body-file "$body_file"
 else
-  gh pr create --repo "$GH_REPO" --base main --head "$branch" \
-    --title "$title" --body-file "$body_file"
+  create_args=(--repo "$GH_REPO" --base main --head "$branch")
+  if [[ -f "$metadata_dir/draft" ]]; then create_args+=(--draft); fi
+  gh pr create "${create_args[@]}" --title "$title" --body-file "$body_file"
 fi
