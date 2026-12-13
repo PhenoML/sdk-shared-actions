@@ -404,6 +404,10 @@ def test_concurrent_branch_update_is_not_overwritten(publishing):
         "feat!: remove obsolete resource exports",
         "fix: preserve empty Bundle responses",
         "chore: refresh generated documentation",
+        "feat(patients): add search",
+        "feat(patients)!: remove legacy search",
+        "fix(bundle): preserve empty responses",
+        "chore(docs): refresh generated documentation",
     ],
 )
 def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
@@ -412,7 +416,7 @@ def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
     assert selected["changed"] == "true"
     migration = (
         "Call `update_by_search` with the original arguments."
-        if "feat!:" in title
+        if title.split(": ", 1)[0].endswith("!")
         else ""
     )
     result = publishing.run(
@@ -482,6 +486,8 @@ def test_missing_or_invalid_title_uses_public_diff_in_draft(publishing, title):
         "not JSON",
         '{"title":"feat: partial response"}',
         metadata("feat!: remove the method"),
+        metadata("feat(patients)!: remove the method"),
+        metadata("fix(patients)!: remove the method", migration="Use search instead."),
         metadata("feat: add the method", changelog=[]),
     ],
 )

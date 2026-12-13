@@ -11,7 +11,9 @@ from pathlib import Path
 
 from policy import SPEC_PATH, config, git_paths
 
-TITLE = re.compile(r"(?:feat!?|fix|chore): (?!\s)[^@#]+")
+TITLE = re.compile(
+    r"(?P<type>feat|fix|chore)(?:\([^()@#]+\))?(?P<breaking>!)?: (?!\s)[^@#]+"
+)
 
 
 def single_line(value: object, limit: int) -> bool:
@@ -34,17 +36,17 @@ def read_metadata() -> tuple[str, str, list[str], str] | None:
     summary = metadata.get("summary")
     changelog = metadata.get("changelog")
     migration = metadata.get("migration")
+    match = TITLE.fullmatch(title) if single_line(title, 72) else None
     if not (
-        single_line(title, 72)
-        and TITLE.fullmatch(title)
+        match
         and single_line(summary, 600)
         and isinstance(changelog, list)
         and 1 <= len(changelog) <= 5
         and all(single_line(entry, 400) for entry in changelog)
     ):
         return None
-    if title.startswith("feat!:"):
-        if not single_line(migration, 600):
+    if match["breaking"]:
+        if match["type"] != "feat" or not single_line(migration, 600):
             return None
     elif migration != "":
         return None

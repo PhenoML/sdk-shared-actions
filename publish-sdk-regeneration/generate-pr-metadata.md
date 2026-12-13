@@ -12,6 +12,8 @@ Return the following structured output:
 - `title`: One conventional commit line of at most 72 characters, describing
   the actual change in imperative form. This will be the PR and commit title
   and supplies the entry for Release Please when applicable.
+  A scope is optional, for example `feat(patient): add search` or
+  `feat(patient)!: remove legacy search`.
   - `feat:` for new SDK functionality.
   - `fix:` for a correction to observable SDK behavior.
   - `feat!:` for a breaking public SDK change.
