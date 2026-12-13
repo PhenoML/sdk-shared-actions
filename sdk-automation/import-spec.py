@@ -10,10 +10,14 @@ from pathlib import Path
 
 from policy import SPEC_PATH
 
+if os.environ.get("GITHUB_EVENT_NAME") != "repository_dispatch":
+    raise SystemExit(0)
+
 # Read the event file directly so the encoded spec stays out of step logs.
-payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())[
-    "client_payload"
-]
+event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+payload = event.get("client_payload")
+if not isinstance(payload, dict):
+    raise SystemExit("repository_dispatch must include an OpenAPI client_payload")
 encoding = payload.get("spec_encoding") or "base64"
 if encoding not in ("base64", "gzip+base64"):
     raise SystemExit("spec_encoding must be base64 or gzip+base64")

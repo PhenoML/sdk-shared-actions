@@ -63,9 +63,10 @@ inclusions. The policy is validated before its rules can be applied.
 `api/openapi.yaml` is the shared spec destination and is included in
 regeneration automatically.
 
-- `import-dispatched-openapi-spec` decodes a `spec-updated` dispatch. Manual
-  runs use the committed spec. Send only the public contract as `spec_b64`,
-  its `spec_encoding` (`base64` or `gzip+base64`) and `spec_sha`, the lowercase
+- `import-dispatched-openapi-spec` decodes a `spec-updated` dispatch. The
+  importer skips manual runs, which use the committed spec. Send only the
+  public contract as `spec_b64`, its `spec_encoding` (`base64` or
+  `gzip+base64`) and `spec_sha`, the lowercase
   SHA-256 of the original file. The importer checks the digest before writing.
   PR descriptions use the staged SDK diff and the contract digest.
 - `adapt-generated-sdk` reads the SDK's adaptation prompt

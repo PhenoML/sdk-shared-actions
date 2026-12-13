@@ -23,25 +23,44 @@ def importing(tmp_path):
     spec_file.parent.mkdir()
     spec_file.write_bytes(b"original\n")
 
-    def run(payload, **settings):
+    def run(payload=None, *, event_name="repository_dispatch", **settings):
         event = tmp_path / "event.json"
         data = {
             "spec_b64": payload,
             "spec_sha": hashlib.sha256(SPEC).hexdigest(),
             **settings,
         }
-        event.write_text(json.dumps({"client_payload": data}))
+        event.write_text(
+            json.dumps({"client_payload": data} if payload is not None else {})
+        )
         result = subprocess.run(
             [sys.executable, str(SCRIPT)],
             cwd=tmp_path,
             check=False,
-            env={**os.environ, "GITHUB_EVENT_PATH": str(event)},
+            env={
+                **os.environ,
+                "GITHUB_EVENT_NAME": event_name,
+                "GITHUB_EVENT_PATH": str(event),
+            },
             capture_output=True,
             text=True,
         )
         return result, spec_file.read_bytes()
 
     return run
+
+
+def test_manual_dispatch_preserves_committed_spec(importing):
+    result, spec = importing(event_name="workflow_dispatch")
+    assert result.returncode == 0, result.stderr
+    assert spec == b"original\n"
+
+
+def test_repository_dispatch_requires_payload(importing):
+    result, spec = importing()
+    assert result.returncode != 0
+    assert "repository_dispatch must include an OpenAPI client_payload" in result.stderr
+    assert spec == b"original\n"
 
 
 @pytest.mark.parametrize("encoding", [None, "", "base64", "gzip+base64"])
