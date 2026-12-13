@@ -1,9 +1,15 @@
 name: Check SDK release title
 description: Catch release-triggering squash titles on internal SDK changes
 inputs:
-  release-type:
-    description: Release Please release-type of the SDK (go or python)
+  internal-paths:
+    description: Newline-separated glob patterns for paths that do not warrant an SDK release
     required: true
+  release-please-directory:
+    description: Directory containing the consumer's node_modules/release-please
+    default: ${{ github.workspace }}
+  release-please-workflow:
+    description: Release workflow path to use when the consumer uses release-please-action
+    default: ""
 runs:
   using: composite
   steps:
@@ -12,12 +18,16 @@ runs:
         node-version: "24"
         package-manager-cache: false
     - name: Install Release Please
-      working-directory: ${{ github.action_path }}
+      id: release-please
+      if: inputs.release-please-workflow != ''
       shell: bash
-      run: npm ci --ignore-scripts --no-audit --no-fund
+      env:
+        RELEASE_WORKFLOW: ${{ inputs.release-please-workflow }}
+      run: bash "$GITHUB_ACTION_PATH/install-release-please.sh"
     - name: Check SDK release title
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        RELEASE_TYPE: ${{ inputs.release-type }}
+        INTERNAL_PATHS: ${{ inputs.internal-paths }}
+        RELEASE_PLEASE_DIRECTORY: ${{ steps.release-please.outputs.directory || inputs.release-please-directory }}
       run: node "$GITHUB_ACTION_PATH/check.cjs"

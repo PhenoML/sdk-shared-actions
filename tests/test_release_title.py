@@ -37,6 +37,17 @@ def test_python_release_types(tmp_path, title):
     check_title(tmp_path, title, "README.md", False, sdk="python")
 
 
+def test_consumer_controls_which_go_tests_are_internal(tmp_path):
+    check_title(tmp_path, "fix: deflake client test", "phenostore/client_test.go", True)
+    check_title(
+        tmp_path,
+        "fix: deflake client test",
+        "phenostore/client_test.go",
+        False,
+        internal_paths="**/*_test.go",
+    )
+
+
 def test_commit_override(tmp_path):
     check_title(
         tmp_path,
@@ -47,11 +58,24 @@ def test_commit_override(tmp_path):
     )
 
 
-def check_title(tmp_path, title, paths, allowed, *, sdk="go", body=""):
+def check_title(
+    tmp_path,
+    title,
+    paths,
+    allowed,
+    *,
+    sdk="go",
+    body="",
+    internal_paths=".github/**\napi/openapi.yaml\ntools/**\n**/*.md",
+):
     gh = tmp_path / "gh"
     gh.write_text('#!/bin/sh\nprintf "%s\\n" "$FILES"\n')
     gh.chmod(0o755)
     event = tmp_path / "event.json"
+    (tmp_path / "release-please-config.json").write_text(
+        json.dumps({"packages": {".": {"release-type": sdk}}})
+    )
+    (tmp_path / ".release-please-manifest.json").write_text('{".": "0.1.0"}')
     event.write_text(
         json.dumps(
             {
@@ -66,14 +90,22 @@ def check_title(tmp_path, title, paths, allowed, *, sdk="go", body=""):
     )
     env = dict(
         os.environ,
-        RELEASE_TYPE=sdk,
+        INTERNAL_PATHS=internal_paths,
+        RELEASE_PLEASE_DIRECTORY=os.environ.get(
+            "RELEASE_PLEASE_DIRECTORY", str(SCRIPT.parent.parent)
+        ),
         FILES="\n".join(json.dumps(path) for path in paths.splitlines()),
         GITHUB_EVENT_PATH=str(event),
         GITHUB_REPOSITORY="example/sdk",
         PATH=f"{tmp_path}:{os.environ['PATH']}",
     )
     result = subprocess.run(
-        ["node", SCRIPT], env=env, check=False, capture_output=True, text=True
+        ["node", SCRIPT],
+        env=env,
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
     )
     if allowed:
         assert result.returncode == 0, result.stderr

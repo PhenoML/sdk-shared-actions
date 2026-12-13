@@ -58,10 +58,16 @@ and Release Please workflow.
   and after generating metadata. Regeneration updates `sdk/regenerate`.
   Maintenance creates an isolated branch for each run.
 - `check-sdk-release-title` uses `pull-requests: read` on PR events, including
-  edits. Set `release-type` to `go` or `python` to match the SDK's Release
-  Please configuration. The action checks the default PR-title squash message
-  and any Release Please commit override. It flags internal-only changes
-  when the configured strategy would use that message in a release.
+  edits. Check out the PR's base commit with `contents: read` so the action
+  can read the SDK's root-package Release Please config and manifest. Supply
+  `internal-paths` as newline-separated globs, such as `tests/**` or
+  `**/*_test.go`. The action flags a releasable squash message only when
+  every changed path, including both sides of renames, matches those globs.
+  It uses Release Please installed in the consumer checkout by default.
+  Set `release-please-directory` if the installation is elsewhere. If the
+  SDK releases with `release-please-action`, set `release-please-workflow`
+  to that workflow's path. The check installs from the action ref's npm
+  lockfile.
 
 Adaptation and publication take `sdk` (`go` or `python`) and `federation-rule`
 (the caller's Anthropic rule ID). The caller grants `id-token: write` for
@@ -72,6 +78,7 @@ diffs during publication. Changes to SDK code or Go module requirements get
 a structured classification. Invalid metadata opens a draft with a provisional
 `chore:` title and preserves review status on existing PRs.
 
-With Node.js 24 and pytest installed, run
-`npm ci --prefix check-sdk-release-title --ignore-scripts`, then
-`python -m pytest tests`. Tests use local Git remotes and a fake GitHub CLI.
+With Node.js 24 and pytest installed, run `python -m pytest tests`. Set
+`RELEASE_PLEASE_DIRECTORY` to the directory containing your Release Please
+installation if it is outside the repository root. CI uses the dependency
+lock from this repository's release workflow.

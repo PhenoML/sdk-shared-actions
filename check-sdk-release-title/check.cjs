@@ -1,43 +1,43 @@
 const {execFileSync} = require('node:child_process');
 const {readFileSync} = require('node:fs');
-const {buildStrategy} = require('release-please/build/src/factory');
-const {parseConventionalCommits} = require('release-please/build/src/commit');
+const {createRequire} = require('node:module');
+const {posix, resolve} = require('node:path');
 
 async function main() {
-  const {GITHUB_EVENT_PATH, GITHUB_REPOSITORY, RELEASE_TYPE} = process.env;
+  const {GITHUB_EVENT_PATH, GITHUB_REPOSITORY, INTERNAL_PATHS, RELEASE_PLEASE_DIRECTORY} = process.env;
   const {pull_request: pr} = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
-  if (!pr || !['go', 'python'].includes(RELEASE_TYPE)) {
-    throw new Error('Run on a pull request and set release-type to go or python to match the SDK release configuration.');
+  const patterns = (INTERNAL_PATHS ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+  if (!pr || !patterns.length) {
+    throw new Error('Run on a pull request and specify internal-paths.');
   }
+  const paths = execFileSync('gh', [
+    'api', '--paginate',
+    `repos/${GITHUB_REPOSITORY}/pulls/${pr.number}/files?per_page=100`,
+    '--jq', '.[] | (.filename, (.previous_filename // empty)) | @json',
+  ], {encoding: 'utf8'}).trimEnd().split('\n').map(line => JSON.parse(line));
+  if (!paths.every(path => patterns.some(pattern => posix.matchesGlob(path, pattern)))) return;
+
+  const requireConsumer = createRequire(resolve(RELEASE_PLEASE_DIRECTORY, 'package.json'));
+  const {Manifest} = requireConsumer('release-please');
+  const {parseConventionalCommits} = requireConsumer('release-please/build/src/commit');
   const [owner, repo] = GITHUB_REPOSITORY.split('/');
-  const strategy = await buildStrategy({
-    github: {repository: {owner, repo}},
-    targetBranch: pr.base.ref,
-    releaseType: RELEASE_TYPE,
-  });
+  const manifest = await Manifest.fromManifest({
+    repository: {owner, repo},
+    getFileJson: async file => JSON.parse(readFileSync(file, 'utf8')),
+  }, pr.base.ref);
+  const {'.': strategy} = await manifest.getStrategiesByPath();
+  if (!strategy) throw new Error('The Release Please config must define a root package.');
 
   // Only the release decision matters here. Skip building file updates.
   strategy.buildUpdates = async () => [];
+  strategy.extraFileUpdates = async () => [];
   const commits = parseConventionalCommits([{
     sha: '',
     message: `${pr.title} (#${pr.number})`,
     pullRequest: {body: pr.body ?? ''},
   }]);
   const release = await strategy.buildReleasePullRequest(commits);
-  if (!release) return;
-
-  const paths = execFileSync('gh', [
-    'api', '--paginate',
-    `repos/${GITHUB_REPOSITORY}/pulls/${pr.number}/files?per_page=100`,
-    '--jq', '.[] | (.filename, (.previous_filename // empty)) | @json',
-  ], {encoding: 'utf8'}).trimEnd().split('\n').map(line => JSON.parse(line));
-  const internalPathsOnly = paths.every(path =>
-    /^(?:\.github|tools|tests|examples)\//.test(path) ||
-    path.endsWith('.md') ||
-    path === 'api/openapi.yaml' ||
-    path === 'Makefile'
-  );
-  if (internalPathsOnly) {
+  if (release) {
     console.log('::error::Only internal SDK files changed. Use a non-releasing PR title such as ci: or chore:.');
     process.exitCode = 1;
   }
