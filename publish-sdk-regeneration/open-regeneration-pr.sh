@@ -7,15 +7,13 @@ git reset --quiet HEAD -- .
 case "$SDK:$MODE" in
   python:maintenance) git add -- tools/pyproject.toml tools/uv.lock phenostore/gen/ ;;
   go:maintenance) git add -- tools/go.mod tools/go.sum go.mod go.sum phenostore/gen/generated.go ;;
-  python:regeneration|go:regeneration)
-    git add -- api/openapi.yaml phenostore/gen/
-    if [[ "${INCLUDE_WRAPPER_CHANGES:-false}" == true ]]; then
-      git add -- phenostore/ examples/ README.md
-      if [[ "$SDK" == python ]]; then git add -- tests/; fi
-    fi
-    ;;
+  python:regeneration|go:regeneration) git add -- api/openapi.yaml phenostore/gen/ ;;
   *) echo "Unknown SDK or publication mode" >&2; exit 1 ;;
 esac
+if [[ "${INCLUDE_WRAPPER_CHANGES:-false}" == true ]]; then
+  git add -- phenostore/ examples/ README.md
+  if [[ "$SDK" == python ]]; then git add -- tests/; fi
+fi
 
 # A contract-only sync or tools-only upgrade cannot be a new SDK feature.
 export CLASSIFY=false

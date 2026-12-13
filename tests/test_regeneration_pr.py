@@ -558,8 +558,12 @@ def test_concurrent_branch_creation_is_not_overwritten(publishing):
 
 
 @pytest.mark.parametrize("sdk", ["python", "go"])
-@pytest.mark.parametrize("change_client", [False, True])
-def test_maintenance(publishing, sdk, change_client):
+@pytest.mark.parametrize(
+    ("change_client", "adapted"),
+    [(False, False), (True, False), (False, True)],
+    ids=["tooling-only", "generated-client", "adapted-wrapper"],
+)
+def test_maintenance(publishing, sdk, change_client, adapted):
     settings = {
         "SDK": sdk,
         "MODE": "maintenance",
@@ -588,16 +592,36 @@ def test_maintenance(publishing, sdk, change_client):
     (root / "README.md").write_text("unrelated\n")
     if change_client:
         (root / paths[-1]).write_text("changed\n")
+    wrapper_paths = []
+    if adapted:
+        settings["INCLUDE_WRAPPER_CHANGES"] = "true"
+        wrapper_paths = ["README.md", "examples/basic.py"]
+        if sdk == "go":
+            wrapper_paths += ["phenostore/client.go", "phenostore/gen/types.go"]
+        else:
+            wrapper_paths += ["phenostore/client.py", "tests/test_client.py"]
+        for path in wrapper_paths:
+            (root / path).write_text("adapted\n")
+        (root / "api/openapi.yaml").write_text("unrelated specification\n")
+
     selected = publishing.check(**settings)
-    assert selected["classify"] == str(change_client).lower()
+    classify = change_client or adapted
+    assert selected["classify"] == str(classify).lower()
     result = publishing.run(
-        **settings, PR_METADATA=metadata("fix: support updated response")
+        **settings,
+        VALIDATED_TREE=selected["tree"],
+        PR_METADATA=metadata("fix: support updated response"),
     )
     assert result.returncode == 0, result.stderr
     branch = "maintenance/generator-7-1"
     title = git(publishing.remote, "log", "-1", "--format=%s", branch)
-    assert title.startswith("fix:" if change_client else "chore:")
-    assert git(publishing.remote, "show", f"{branch}:README.md") == "original"
+    assert title.startswith("fix:" if classify else "chore:")
+    assert git(publishing.remote, "show", f"{branch}:api/openapi.yaml") == "original"
+    assert git(publishing.remote, "show", f"{branch}:README.md") == (
+        "adapted" if adapted else "original"
+    )
+    for path in wrapper_paths:
+        assert git(publishing.remote, "show", f"{branch}:{path}") == "adapted"
 
 
 @pytest.mark.parametrize(
