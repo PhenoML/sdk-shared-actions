@@ -8,6 +8,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+from policy import config
+
 TITLE = re.compile(r"(?:feat!?|fix|chore): (?!\s)[^@#]+")
 
 
@@ -62,7 +64,8 @@ def render(directory: Path) -> None:
     if not single_line(upstream_title, 256):
         upstream_title = ""
 
-    sdk = {"go": "Go", "python": "Python"}[os.environ["SDK"]]
+    settings = config()
+    sdk = settings["name"]
     maintenance = os.environ["MODE"] == "maintenance"
     if os.environ["CLASSIFY"] != "false":
         metadata = read_metadata()
@@ -109,10 +112,8 @@ def render(directory: Path) -> None:
     upstream_sha = os.environ.get("PHENOSTORE_SHA", "")
     provenance = []
     if re.fullmatch(r"[a-fA-F0-9]{40}", upstream_sha):
-        url = f"https://github.com/PhenoML/phenostore/commit/{upstream_sha}"
-        provenance.append(
-            f"- Upstream Phenostore commit [`{upstream_sha[:12]}`]({url})"
-        )
+        url = f"{settings['upstream']}/commit/{upstream_sha}"
+        provenance.append(f"- Upstream commit [`{upstream_sha[:12]}`]({url})")
     if re.fullmatch(r"[a-fA-F0-9]{7,64}", spec):
         provenance.append(f"- OpenAPI spec identifier `{spec}`")
     if not provenance:
@@ -126,11 +127,7 @@ def render(directory: Path) -> None:
     if migration:
         sections.append(f"## Migration\n\n{markdown(migration)}")
     sections.append("## Source\n\n" + "\n".join(provenance))
-    validation = (
-        "`make check` on the minimum supported Go version"
-        if sdk == "Go"
-        else "`make test lint check-generated build` on Python 3.11"
-    )
+    validation = "SDK validation passed before publication."
     sections.append(
         f"## Testing\n\n- [x] {validation}\n"
         "- [ ] Approve pending CI workflows or dispatch CI on this branch."

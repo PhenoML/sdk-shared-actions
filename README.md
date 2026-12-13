@@ -40,46 +40,45 @@ Shared GitHub Actions and reusable workflows for the Phenoml SDK repos.
 
 ## Phenostore SDK automation
 
-The Go and Python clients use these composite actions on Ubuntu with Git,
-Python 3.11+, and the GitHub CLI. Keep the caller on a clean checkout of
-`main`. Each SDK owns its generator, wrapper instructions, validation commands
-and Release Please workflow.
+Run the regeneration and maintenance actions from a clean checkout of `main`.
+They use Git, Python 3.11+ and the GitHub CLI. Each SDK keeps generation and
+validation commands in its own repository.
+
+The actions read `.github/sdk-automation.json` from the checked-out commit.
+The file defines these settings:
+
+| Setting | Purpose |
+| --- | --- |
+| `name`, `upstream` | SDK display name and upstream repository URL for generated PRs |
+| `generated` | Generated files included in regeneration and maintenance, and protected during adaptation |
+| `regeneration`, `maintenance` | Additional paths to publish in each mode |
+| `adaptation.include`, `adaptation.exclude` | Handwritten paths the adapter can edit and the publisher can include |
+| `adaptation.tools` | SDK-specific commands Claude can run during adaptation |
+| `release.include`, `release.exclude` | Paths that may affect consumers, used by both the publisher and title check |
+
+Patterns match case-sensitive repository-relative paths. A wildcard can
+match across directory separators. Exclusions take precedence over
+inclusions.
 
 - `import-dispatched-openapi-spec` decodes a `spec-updated` dispatch. Manual
-  runs use the committed spec and skip this step.
-- `adapt-generated-sdk` runs after a compatibility failure. It reads the
-  caller's `.github/prompts/adapt-to-generated-changes.md` and rejects edits
-  outside the handwritten files. Run the SDK checks again before publishing.
-- `find-generator-pr` returns an open maintenance branch as `branch`. Skip
-  the upgrade and publication when this output is nonempty.
-- `publish-sdk-regeneration` accepts `mode: regeneration` (default) or
-  `maintenance`. Set `adapted: 'true'` only after validating wrapper changes.
-  The action selects the SDK files and compares their staged Git tree before
-  and after generating metadata. Regeneration updates `sdk/regenerate`.
-  Maintenance creates an isolated branch for each run.
-- `check-sdk-release-title` uses `pull-requests: read` on PR events, including
-  edits. Check out the PR's base commit with `contents: read` so the action
-  can read the SDK's root-package Release Please config and manifest. Supply
-  `internal-paths` as newline-separated globs, such as `tests/**` or
-  `**/*_test.go`. The action flags a releasable squash message only when
-  every changed path, including both sides of renames, matches those globs.
-  The action loads Release Please only after all paths match. It uses the
-  consumer checkout's installation by default.
-  Set `release-please-directory` if the installation is elsewhere. If the
-  SDK releases with `release-please-action`, set `release-please-workflow`
-  to that workflow's path. The check installs from the action ref's npm
-  lockfile.
+  runs use the committed spec.
+- `adapt-generated-sdk` reads the SDK's adaptation prompt
+  `.github/prompts/adapt-to-generated-changes.md` after a regeneration
+  compatibility failure. Re-run SDK validation on the adapted files.
+- `find-generator-pr` reports an open generator maintenance branch so the
+  caller can skip a duplicate upgrade.
+- `publish-sdk-regeneration` compares the staged tree before and after drafting
+  PR metadata. Set `adapted: 'true'` for regeneration after validating the
+  wrapper changes. Maintenance publishes generator changes to a per-run
+  branch after the SDK checks pass.
+- `check-sdk-release-title` reads policy from the PR's base commit. If no
+  changed path matches the release rules, the title must use `ci:` or
+  `chore:`, with an optional scope. Breaking markers and release overrides
+  fail the check. Both sides of a rename are evaluated.
 
-Adaptation and publication take `sdk` (`go` or `python`) and `federation-rule`
-(the caller's Anthropic rule ID). The caller grants `id-token: write` for
-Claude and `contents: write` and `pull-requests: write` for publishing.
-Authorize the generation and maintenance workflows and their event types
-in the federation rules. No prompt runs for empty, spec-only or tooling-only
-diffs during publication. Changes to SDK code or Go module requirements get
-a structured classification. Invalid metadata opens a draft with a provisional
-`chore:` title and preserves review status on existing PRs.
+Adaptation and publication take the SDK's `federation-rule` and need
+`id-token: write` for Claude. Publication needs `contents: write` and
+`pull-requests: write`. The title check needs `contents: read` for the
+base checkout and `pull-requests: read` for changed paths.
 
-With Node.js 24 and pytest installed, run `python -m pytest tests`. Set
-`RELEASE_PLEASE_DIRECTORY` to the directory containing your Release Please
-installation if it is outside the repository root. CI uses the dependency
-lock from this repository's release workflow.
+Run the automation tests with `python -m pytest tests`.

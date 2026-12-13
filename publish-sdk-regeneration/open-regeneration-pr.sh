@@ -4,22 +4,12 @@ set -euo pipefail
 
 # Rebuild the index from the explicit allowlist, preserving working-tree edits.
 git reset --quiet HEAD -- .
-case "$SDK:$MODE" in
-  python:maintenance) git add -- tools/pyproject.toml tools/uv.lock phenostore/gen/ ;;
-  go:maintenance) git add -- tools/go.mod tools/go.sum go.mod go.sum phenostore/gen/generated.go ;;
-  python:regeneration|go:regeneration) git add -- api/openapi.yaml phenostore/gen/ ;;
-  *) echo "Unknown SDK or publication mode" >&2; exit 1 ;;
+case "$MODE" in
+  regeneration|maintenance) ;;
+  *) echo "Unknown publication mode" >&2; exit 1 ;;
 esac
-if [[ "${INCLUDE_WRAPPER_CHANGES:-false}" == true ]]; then
-  git add -- phenostore/ examples/ README.md
-  if [[ "$SDK" == python ]]; then git add -- tests/; fi
-fi
-
-# A contract-only sync or tools-only upgrade cannot be a new SDK feature.
-export CLASSIFY=false
-if ! git diff --cached --quiet -- phenostore/ go.mod; then
-  CLASSIFY=true
-fi
+CLASSIFY=$(python3 "$(dirname "${BASH_SOURCE[0]}")/../sdk-automation/run.py" stage)
+export CLASSIFY
 tree=$(git write-tree)
 if [[ -n "${VALIDATED_TREE:-}" && "$tree" != "$VALIDATED_TREE" ]]; then
   echo "SDK changes differ from the validated diff; refusing to publish." >&2
@@ -69,7 +59,7 @@ fi
 
 metadata_dir=$(mktemp -d)
 trap 'rm -rf -- "$metadata_dir"' EXIT
-python3 "$(dirname "${BASH_SOURCE[0]}")/render-regeneration-pr.py" "$metadata_dir"
+python3 "$(dirname "${BASH_SOURCE[0]}")/../sdk-automation/render-pr.py" "$metadata_dir"
 title=$(< "$metadata_dir/title")
 body_file="$metadata_dir/body.md"
 

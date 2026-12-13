@@ -1,9 +1,6 @@
 name: Publish Phenostore SDK changes
 description: Classify the validated diff and create or update the SDK pull request
 inputs:
-  sdk:
-    description: Phenostore SDK (go or python)
-    required: true
   federation-rule:
     description: Repository-specific Anthropic OIDC federation rule
     required: true
@@ -19,7 +16,6 @@ runs:
     - id: changes
       shell: bash
       env:
-        SDK: ${{ inputs.sdk }}
         MODE: ${{ inputs.mode }}
         INCLUDE_WRAPPER_CHANGES: ${{ inputs.adapted }}
       run: bash "$GITHUB_ACTION_PATH/open-regeneration-pr.sh" --check
@@ -48,7 +44,6 @@ runs:
         anthropic_oidc_audience: https://api.anthropic.com
         github_token: ${{ github.token }}
         prompt: |
-          SDK language: ${{ inputs.sdk }}
           Change source: ${{ inputs.mode }}
           ${{ steps.instructions.outputs.prompt }}
         claude_args: >-
@@ -58,7 +53,6 @@ runs:
           --json-schema '{"type":"object","properties":{"title":{"type":"string"},"summary":{"type":"string"},"changelog":{"type":"array","items":{"type":"string"}},"migration":{"type":"string"}},"required":["title","summary","changelog","migration"],"additionalProperties":false}'
     - shell: bash
       env:
-        SDK: ${{ inputs.sdk }}
         MODE: ${{ inputs.mode }}
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}

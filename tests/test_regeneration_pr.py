@@ -23,7 +23,7 @@ def git(directory, *args):
 
 
 @pytest.fixture
-def publishing(tmp_path):
+def publishing(tmp_path, sdk_policy):
     remote, checkout = tmp_path / "remote.git", tmp_path / "checkout"
     subprocess.run(
         ["git", "init", "--bare", "--initial-branch=main", str(remote)],
@@ -47,6 +47,7 @@ def publishing(tmp_path):
         target = checkout / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("original\n")
+    sdk_policy(checkout, "python")
     git(checkout, "add", ".")
     git(checkout, "commit", "-m", "initial")
     git(checkout, "push", "origin", "main")
@@ -77,7 +78,6 @@ if args[:2] == ["pr", "list"]:
     env = {
         **os.environ,
         "PATH": f"{fake_bin}:{os.environ['PATH']}",
-        "SDK": "python",
         "MODE": "regeneration",
         "GH_REPO": "example/sdk",
         "GH_TOKEN": "fake-test-token",
@@ -90,6 +90,14 @@ if args[:2] == ["pr", "list"]:
     }
 
     class Publishing:
+        def configure(self, sdk):
+            sdk_policy(checkout, sdk)
+            if git(
+                checkout, "status", "--porcelain", "--", ".github/sdk-automation.json"
+            ):
+                git(checkout, "add", ".github/sdk-automation.json")
+                git(checkout, "commit", "-m", "Configure SDK")
+
         def run(self, *args, **settings):
             return subprocess.run(
                 ["bash", str(SCRIPT), *args],
@@ -292,6 +300,18 @@ def test_wrapper_adaptations_require_explicit_inclusion(publishing):
     )
 
 
+def test_go_test_only_adaptation_skips_classification(publishing):
+    publishing.configure("go")
+    test = publishing.checkout / "phenostore/client_test.go"
+    test.write_text("updated tests\n")
+    selected = publishing.check(INCLUDE_WRAPPER_CHANGES="true")
+    assert selected["changed"] == "true"
+    assert selected["classify"] == "false"
+    assert git(
+        publishing.checkout, "show", f"{selected['tree']}:phenostore/client_test.go"
+    ) == ("updated tests")
+
+
 def test_lookup_failure_does_not_push(publishing):
     publishing.change()
     result = publishing.run(TEST_GH_FAIL="list")
@@ -373,9 +393,7 @@ def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
     )
     assert ("## Migration" in request["body"]) == bool(migration)
     assert migration in request["body"]
-    assert (
-        "- [x] `make test lint check-generated build` on Python 3.11" in request["body"]
-    )
+    assert "- [x] SDK validation passed before publication." in request["body"]
     assert (
         "Use the reviewed Conventional Commit PR title as the squash commit subject."
         in request["body"]
@@ -519,9 +537,10 @@ def test_pre_staged_unselected_changes_are_excluded(publishing):
 @pytest.mark.parametrize("sdk", ["python", "go"])
 def test_contract_only_skips_claude_and_cannot_release(publishing, sdk):
     (publishing.checkout / "api/openapi.yaml").write_text("header documentation\n")
-    selected = publishing.check(SDK=sdk)
+    publishing.configure(sdk)
+    selected = publishing.check()
     assert selected["classify"] == "false"
-    result = publishing.run(SDK=sdk, PR_METADATA=metadata("feat: misleading feature"))
+    result = publishing.run(PR_METADATA=metadata("feat: misleading feature"))
     assert result.returncode == 0, result.stderr
     assert git(
         publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate"
@@ -553,16 +572,21 @@ def test_concurrent_branch_creation_is_not_overwritten(publishing):
     assert publishing.remote_branch() == main
 
 
-@pytest.mark.parametrize("sdk", ["python", "go"])
 @pytest.mark.parametrize(
-    ("change_client", "adapted"),
-    [(False, False), (True, False), (False, True)],
-    ids=["tooling-only", "generated-client", "adapted-wrapper"],
+    ("sdk", "release_change"),
+    [
+        ("python", None),
+        ("python", "generated-client"),
+        ("go", None),
+        ("go", "generated-client"),
+        ("go", "runtime-lockfile"),
+    ],
 )
-def test_maintenance(publishing, sdk, change_client, adapted):
+def test_maintenance(publishing, sdk, release_change):
+    publishing.configure(sdk)
     settings = {
-        "SDK": sdk,
         "MODE": "maintenance",
+        "INCLUDE_WRAPPER_CHANGES": "true",
         "GITHUB_RUN_ID": "7",
         "GITHUB_RUN_ATTEMPT": "1",
     }
@@ -586,22 +610,12 @@ def test_maintenance(publishing, sdk, change_client, adapted):
     assert publishing.run(**settings).returncode == 0
     (root / paths[0]).write_text("upgrade\n")
     (root / "README.md").write_text("unrelated\n")
-    if change_client:
+    if release_change == "generated-client":
         (root / paths[-1]).write_text("changed\n")
-    wrapper_paths = []
-    if adapted:
-        settings["INCLUDE_WRAPPER_CHANGES"] = "true"
-        wrapper_paths = ["README.md", "examples/basic.py"]
-        if sdk == "go":
-            wrapper_paths += ["phenostore/client.go", "phenostore/gen/types.go"]
-        else:
-            wrapper_paths += ["phenostore/client.py", "tests/test_client.py"]
-        for path in wrapper_paths:
-            (root / path).write_text("adapted\n")
-        (root / "api/openapi.yaml").write_text("unrelated specification\n")
-
+    elif release_change == "runtime-lockfile":
+        (root / "go.sum").write_text("changed\n")
     selected = publishing.check(**settings)
-    classify = change_client or adapted
+    classify = release_change is not None
     assert selected["classify"] == str(classify).lower()
     result = publishing.run(
         **settings,
@@ -613,11 +627,7 @@ def test_maintenance(publishing, sdk, change_client, adapted):
     title = git(publishing.remote, "log", "-1", "--format=%s", branch)
     assert title.startswith("fix:" if classify else "chore:")
     assert git(publishing.remote, "show", f"{branch}:api/openapi.yaml") == "original"
-    assert git(publishing.remote, "show", f"{branch}:README.md") == (
-        "adapted" if adapted else "original"
-    )
-    for path in wrapper_paths:
-        assert git(publishing.remote, "show", f"{branch}:{path}") == "adapted"
+    assert git(publishing.remote, "show", f"{branch}:README.md") == "original"
 
 
 @pytest.mark.parametrize(
@@ -636,13 +646,18 @@ def test_maintenance(publishing, sdk, change_client, adapted):
 def test_adaptation_guard(publishing, tmp_path, sdk, path, allowed):
     guard = SCRIPT.parents[1] / "adapt-generated-sdk/guard.sh"
     output = tmp_path / "snapshot"
-    env = dict(os.environ, SDK=sdk, GITHUB_OUTPUT=str(output))
+    publishing.configure(sdk)
+    env = dict(os.environ, GITHUB_OUTPUT=str(output))
     publishing.change()
     subprocess.run(
         ["bash", guard, "snapshot"], cwd=publishing.checkout, env=env, check=True
     )
     (publishing.checkout / path).write_text("edited by adaptation\n")
-    env["BEFORE"] = output.read_text().strip().split("=")[1]
+    env["BEFORE"] = next(
+        line.removeprefix("tree=")
+        for line in output.read_text().splitlines()
+        if line.startswith("tree=")
+    )
     result = subprocess.run(
         ["bash", guard, "verify"], check=False, cwd=publishing.checkout, env=env
     )
