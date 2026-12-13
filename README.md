@@ -51,14 +51,16 @@ The file defines these settings:
 | --- | --- |
 | `name`, `upstream` | SDK display name and upstream repository URL for generated PRs |
 | `generated` | Generated files included in regeneration and maintenance, and protected during adaptation |
-| `regeneration`, `maintenance` | Additional paths to publish in each mode |
+| `regeneration` (optional), `maintenance` | Additional paths to publish in each mode |
 | `adaptation.include`, `adaptation.exclude` | Handwritten paths the adapter can edit and the publisher can include |
 | `adaptation.tools` | SDK-specific commands Claude can run during adaptation |
 | `release.include`, `release.exclude` | Paths that may affect consumers, used by both the publisher and title check |
 
 Patterns match case-sensitive repository-relative paths. A wildcard can
 match across directory separators. Exclusions take precedence over
-inclusions.
+inclusions. The policy is validated before its rules can be applied.
+`api/openapi.yaml` is the shared spec destination and is included in
+regeneration automatically.
 
 - `import-dispatched-openapi-spec` decodes a `spec-updated` dispatch. Manual
   runs use the committed spec.
@@ -75,6 +77,9 @@ inclusions.
   changed path matches the release rules, the title must use `ci:` or
   `chore:`, with an optional scope. Breaking markers and release overrides
   fail the check. Both sides of a rename are evaluated.
+- `validate-sdk-policy` checks the proposed policy in SDK CI. In
+  `.github/sdk-automation-tests.json`, map representative paths to the
+  expected boolean values for `generated`, `adaptable`, and `release`.
 
 Adaptation and publication take the SDK's `federation-rule` and need
 `id-token: write` for Claude. Publication needs `contents: write` and

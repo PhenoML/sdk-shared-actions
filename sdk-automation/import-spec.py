@@ -7,6 +7,8 @@ import re
 import zlib
 from pathlib import Path
 
+from policy import SPEC_PATH
+
 if not re.fullmatch(r"[a-fA-F0-9]{7,64}", os.environ.get("SPEC_SHA", "")):
     raise SystemExit("spec_sha must be a hexadecimal commit or content identifier")
 
@@ -26,4 +28,4 @@ if encoding == "gzip+base64":
         ) from None
 if not spec:
     raise SystemExit("spec_b64 must contain the upstream OpenAPI document")
-Path("api/openapi.yaml").write_bytes(spec)
+Path(SPEC_PATH).write_bytes(spec)

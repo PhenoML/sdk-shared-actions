@@ -8,4 +8,4 @@ runs:
         SPEC_B64: ${{ github.event.client_payload.spec_b64 }}
         SPEC_ENCODING: ${{ github.event.client_payload.spec_encoding }}
         SPEC_SHA: ${{ github.event.client_payload.spec_sha }}
-      run: python3 "$GITHUB_ACTION_PATH/import-spec.py"
+      run: python3 "$GITHUB_ACTION_PATH/../sdk-automation/import-spec.py"

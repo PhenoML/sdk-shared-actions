@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from policy import allowed, config, git_paths, matches
+from policy import SPEC_PATH, allowed, can_adapt, config, git_paths, matches
 
 
 def output(name, value):
@@ -15,13 +15,11 @@ def output(name, value):
         print(f"{name}={value}", file=stream)
 
 
-def can_adapt(path, sdk):
-    return allowed(path, sdk["adaptation"]) and not matches(path, sdk["generated"])
-
-
 def stage(sdk):
     mode = os.environ["MODE"]
-    patterns = sdk["generated"] + sdk[mode]
+    patterns = sdk["generated"] + sdk.get(mode, [])
+    if mode == "regeneration":
+        patterns.append(SPEC_PATH)
     adapted = (
         mode == "regeneration" and os.environ.get("INCLUDE_WRAPPER_CHANGES") == "true"
     )
@@ -89,18 +87,37 @@ def check_title(sdk):
         raise SystemExit(1)
 
 
+def verify_examples(sdk):
+    examples = json.loads(Path(".github/sdk-automation-tests.json").read_bytes())
+    if not isinstance(examples, dict) or not examples:
+        raise SystemExit("SDK policy examples must be a nonempty object keyed by path.")
+    for path, expected in examples.items():
+        actual = {
+            "generated": matches(path, sdk["generated"]),
+            "adaptable": can_adapt(path, sdk),
+            "release": allowed(path, sdk["release"]),
+        }
+        if expected != actual or any(
+            type(value) is not bool for value in expected.values()
+        ):
+            raise SystemExit(
+                f"SDK policy for {path}: expected {expected}, got {actual}"
+            )
+    print(f"SDK policy passed {len(examples)} path examples.")
+
+
 sdk = config()
 command = sys.argv[1]
 if command == "stage":
     stage(sdk)
 elif command == "adaptation-tools":
     tools = sdk["adaptation"]["tools"]
-    if any(not re.fullmatch(r"[a-zA-Z0-9_-]+", tool) for tool in tools):
-        raise SystemExit("Adaptation tools must be command names.")
-    output("tools", ",".join(f"Bash({tool}:*)" for tool in tools))
+    output("tools", "".join(f",Bash({tool}:*)" for tool in tools))
 elif command == "verify-adaptation":
     verify_adaptation(sdk, sys.argv[2])
 elif command == "check-title":
     check_title(sdk)
+elif command == "verify-policy":
+    verify_examples(sdk)
 else:
     raise SystemExit(f"Unknown SDK automation command: {command}")

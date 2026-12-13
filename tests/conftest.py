@@ -9,29 +9,35 @@ def sdk_policy():
     def write(root: Path, sdk: str):
         path = root / ".github/sdk-automation.json"
         path.parent.mkdir(exist_ok=True)
-        go = sdk == "go"
+        flat = sdk == "flat"
         config = {
-            "name": "Go" if go else "Python",
-            "upstream": "https://github.com/PhenoML/phenostore",
-            "generated": ["phenostore/gen/generated.go" if go else "phenostore/gen/*"],
-            "regeneration": ["api/openapi.yaml"],
+            "name": "Flat" if flat else "Nested",
+            "upstream": "https://example.com/upstream/spec",
+            "generated": [
+                "product/generated/client.gen" if flat else "product/generated/*"
+            ],
             "maintenance": (
-                ["tools/go.mod", "tools/go.sum", "go.mod", "go.sum"]
-                if go
-                else ["tools/pyproject.toml", "tools/uv.lock"]
+                [
+                    "generator/options.cfg",
+                    "generator/versions.lock",
+                    "runtime.manifest",
+                    "runtime.lock",
+                ]
+                if flat
+                else ["generator/options.toml", "generator/tooling.lock"]
             ),
             "adaptation": {
-                "include": ["phenostore/*", "examples/*", "README.md"]
-                + ([] if go else ["tests/*"]),
-                "tools": ["make", "go" if go else "uv"],
+                "include": ["product/*", "samples/*", "README.md"]
+                + ([] if flat else ["qa/*"]),
+                "tools": ["build-wrapper" if flat else "check-wrapper"],
             },
             "release": {
                 "include": (
-                    ["phenostore/*", "go.mod", "go.sum"]
-                    if go
-                    else ["phenostore/*", "pyproject.toml", "uv.lock"]
+                    ["product/*", "runtime.manifest", "runtime.lock"]
+                    if flat
+                    else ["product/*", "package.toml", "package.lock"]
                 ),
-                "exclude": ["*_test.go"] if go else [],
+                "exclude": ["*_test.src"] if flat else [],
             },
         }
         path.write_text(json.dumps(config))

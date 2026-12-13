@@ -37,17 +37,17 @@ def publishing(tmp_path, sdk_policy):
     git(checkout, "config", "user.email", "test@example.test")
     for name in [
         "api/openapi.yaml",
-        "phenostore/gen/client.py",
-        "phenostore/client.py",
-        "tests/test_client.py",
-        "examples/basic.py",
+        "product/generated/contract.src",
+        "product/main.src",
+        "qa/client_test.src",
+        "samples/basic.example",
         "README.md",
         ".github/workflows/ci.yml",
     ]:
         target = checkout / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("original\n")
-    sdk_policy(checkout, "python")
+    sdk_policy(checkout, "nested")
     git(checkout, "add", ".")
     git(checkout, "commit", "-m", "initial")
     git(checkout, "push", "origin", "main")
@@ -114,7 +114,7 @@ if args[:2] == ["pr", "list"]:
 
         def change(self):
             (checkout / "api/openapi.yaml").write_text("updated spec\n")
-            (checkout / "phenostore/gen/client.py").write_text("updated client\n")
+            (checkout / "product/generated/contract.src").write_text("updated client\n")
             (checkout / "README.md").write_text("unrelated change\n")
 
         def calls(self):
@@ -201,7 +201,7 @@ def test_create_pr_commits_only_generated_changes(publishing, event):
         == "updated spec"
     )
     assert (
-        git(publishing.remote, "show", "sdk/regenerate:phenostore/gen/client.py")
+        git(publishing.remote, "show", "sdk/regenerate:product/generated/contract.src")
         == "updated client"
     )
     assert git(publishing.remote, "show", "sdk/regenerate:README.md") == "original"
@@ -210,8 +210,7 @@ def test_create_pr_commits_only_generated_changes(publishing, event):
     assert request["args"][request["args"].index("--head") + 1] == "sdk/regenerate"
     assert "OpenAPI spec identifier `deadbeef`" in request["body"]
     assert (
-        f"https://github.com/PhenoML/phenostore/commit/{'deadbeef' * 5}"
-        in request["body"]
+        f"https://example.com/upstream/spec/commit/{'deadbeef' * 5}" in request["body"]
     )
     assert "--draft" in request["args"]
 
@@ -260,14 +259,14 @@ def test_fallback_updates_existing_pr_without_changing_draft_status(publishing):
 def test_validated_wrapper_adaptations_are_committed(publishing):
     publishing.change()
     wrapper_paths = [
-        "phenostore/client.py",
-        "tests/test_client.py",
-        "examples/basic.py",
+        "product/main.src",
+        "qa/client_test.src",
+        "samples/basic.example",
         "README.md",
     ]
     for name in wrapper_paths:
         (publishing.checkout / name).write_text("adapted\n")
-    (publishing.checkout / "tests/test_new_contract.py").write_text(
+    (publishing.checkout / "qa/contract_test.src").write_text(
         "new regression coverage\n"
     )
     (publishing.checkout / ".github/workflows/ci.yml").write_text(
@@ -278,9 +277,9 @@ def test_validated_wrapper_adaptations_are_committed(publishing):
     assert result.returncode == 0, result.stderr
     for name in wrapper_paths:
         assert git(publishing.remote, "show", f"sdk/regenerate:{name}") == "adapted"
-    assert git(
-        publishing.remote, "show", "sdk/regenerate:tests/test_new_contract.py"
-    ) == ("new regression coverage")
+    assert git(publishing.remote, "show", "sdk/regenerate:qa/contract_test.src") == (
+        "new regression coverage"
+    )
     assert (
         git(publishing.remote, "show", "sdk/regenerate:.github/workflows/ci.yml")
         == "original"
@@ -289,27 +288,48 @@ def test_validated_wrapper_adaptations_are_committed(publishing):
 
 def test_wrapper_adaptations_require_explicit_inclusion(publishing):
     publishing.change()
-    (publishing.checkout / "phenostore/client.py").write_text(
-        "unvalidated adaptation\n"
-    )
+    (publishing.checkout / "product/main.src").write_text("unvalidated adaptation\n")
     result = publishing.run(INCLUDE_WRAPPER_CHANGES="false")
     assert result.returncode == 0, result.stderr
     assert (
-        git(publishing.remote, "show", "sdk/regenerate:phenostore/client.py")
-        == "original"
+        git(publishing.remote, "show", "sdk/regenerate:product/main.src") == "original"
     )
 
 
-def test_go_test_only_adaptation_skips_classification(publishing):
-    publishing.configure("go")
-    test = publishing.checkout / "phenostore/client_test.go"
+def test_excluded_test_adaptation_skips_classification(publishing):
+    publishing.configure("flat")
+    test = publishing.checkout / "product/client_test.src"
     test.write_text("updated tests\n")
     selected = publishing.check(INCLUDE_WRAPPER_CHANGES="true")
     assert selected["changed"] == "true"
     assert selected["classify"] == "false"
     assert git(
-        publishing.checkout, "show", f"{selected['tree']}:phenostore/client_test.go"
+        publishing.checkout, "show", f"{selected['tree']}:product/client_test.src"
     ) == ("updated tests")
+
+
+@pytest.mark.parametrize(
+    "field,value,error",
+    [
+        ("generated", "product/generated/*", "generated must be an array"),
+        ("adaptation", {"include": ["product/*"], "tools": ["*"]}, "command names"),
+        ("release", {"include": ["product/*"], "exlcude": []}, "unknown fields"),
+    ],
+)
+def test_invalid_committed_policy_rejects_publication(publishing, field, value, error):
+    root = publishing.checkout
+    policy = root / ".github/sdk-automation.json"
+    settings = json.loads(policy.read_text())
+    settings[field] = value
+    policy.write_text(json.dumps(settings))
+    git(root, "add", str(policy))
+    git(root, "commit", "-m", "Malform SDK policy")
+    publishing.change()
+
+    result = publishing.run()
+    assert result.returncode != 0
+    assert error in result.stderr
+    assert git(root, "diff", "--cached", "--name-only") == ""
 
 
 def test_lookup_failure_does_not_push(publishing):
@@ -430,7 +450,7 @@ def test_missing_or_invalid_title_uses_upstream_context_in_draft(publishing, tit
     request = publishing.calls()[-1]
     assert request["args"][request["args"].index("--title") + 1] == fallback
     assert "--draft" in request["args"]
-    assert "Review the regenerated Python SDK" in request["body"]
+    assert "Review the regenerated Nested SDK" in request["body"]
     assert "## Changelog" in request["body"]
     assert (
         "Latest upstream change: docs: describe Last-Modified as an HTTP date."
@@ -456,7 +476,7 @@ def test_unusable_metadata_opens_a_draft(publishing, payload):
     result = publishing.run(PR_METADATA=payload)
     assert result.returncode == 0, result.stderr
     assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == (
-        "chore: review Python SDK regeneration"
+        "chore: review Nested SDK regeneration"
     )
     assert "--draft" in publishing.calls()[-1]["args"]
 
@@ -488,9 +508,9 @@ def test_check_noop_ignores_metadata(publishing):
     ("path", "include_wrapper"),
     [
         ("api/openapi.yaml", "false"),
-        ("phenostore/gen/client.py", "false"),
-        ("phenostore/client.py", "true"),
-        ("tests/test_new_contract.py", "true"),
+        ("product/generated/contract.src", "false"),
+        ("product/main.src", "true"),
+        ("qa/contract_test.src", "true"),
     ],
 )
 def test_metadata_step_cannot_change_validated_files(publishing, path, include_wrapper):
@@ -510,7 +530,7 @@ def test_metadata_step_cannot_change_validated_files(publishing, path, include_w
 def test_metadata_step_cannot_delete_validated_files(publishing):
     publishing.change()
     selected = publishing.check()
-    (publishing.checkout / "phenostore/gen/client.py").unlink()
+    (publishing.checkout / "product/generated/contract.src").unlink()
     result = publishing.run(VALIDATED_TREE=selected["tree"])
     assert result.returncode != 0
     assert "differ from the validated diff" in result.stderr
@@ -534,7 +554,7 @@ def test_pre_staged_unselected_changes_are_excluded(publishing):
     )
 
 
-@pytest.mark.parametrize("sdk", ["python", "go"])
+@pytest.mark.parametrize("sdk", ["nested", "flat"])
 def test_contract_only_skips_claude_and_cannot_release(publishing, sdk):
     (publishing.checkout / "api/openapi.yaml").write_text("header documentation\n")
     publishing.configure(sdk)
@@ -575,11 +595,11 @@ def test_concurrent_branch_creation_is_not_overwritten(publishing):
 @pytest.mark.parametrize(
     ("sdk", "release_change"),
     [
-        ("python", None),
-        ("python", "generated-client"),
-        ("go", None),
-        ("go", "generated-client"),
-        ("go", "runtime-lockfile"),
+        ("nested", None),
+        ("nested", "generated-client"),
+        ("flat", None),
+        ("flat", "generated-client"),
+        ("flat", "runtime-lockfile"),
     ],
 )
 def test_maintenance(publishing, sdk, release_change):
@@ -591,17 +611,21 @@ def test_maintenance(publishing, sdk, release_change):
         "GITHUB_RUN_ATTEMPT": "1",
     }
     root = publishing.checkout
-    (root / "tools").mkdir()
+    (root / "generator").mkdir()
     paths = (
         [
-            "tools/go.mod",
-            "tools/go.sum",
-            "go.mod",
-            "go.sum",
-            "phenostore/gen/generated.go",
+            "generator/options.cfg",
+            "generator/versions.lock",
+            "runtime.manifest",
+            "runtime.lock",
+            "product/generated/client.gen",
         ]
-        if sdk == "go"
-        else ["tools/pyproject.toml", "tools/uv.lock", "phenostore/gen/client.py"]
+        if sdk == "flat"
+        else [
+            "generator/options.toml",
+            "generator/tooling.lock",
+            "product/generated/contract.src",
+        ]
     )
     for path in paths:
         (root / path).write_text("original\n")
@@ -613,7 +637,7 @@ def test_maintenance(publishing, sdk, release_change):
     if release_change == "generated-client":
         (root / paths[-1]).write_text("changed\n")
     elif release_change == "runtime-lockfile":
-        (root / "go.sum").write_text("changed\n")
+        (root / "runtime.lock").write_text("changed\n")
     selected = publishing.check(**settings)
     classify = release_change is not None
     assert selected["classify"] == str(classify).lower()
@@ -633,14 +657,14 @@ def test_maintenance(publishing, sdk, release_change):
 @pytest.mark.parametrize(
     "sdk,path,allowed",
     [
-        ("go", "phenostore/gen/types.go", True),
-        ("go", "phenostore/gen/generated.go", False),
-        ("go", "phenostore/client_test.go", True),
-        ("python", "phenostore/gen/client.py", False),
-        ("python", "tests/test_new.py", True),
-        ("python", "api/openapi.yaml", False),
-        ("python", ".github/workflows/ci.yml", False),
-        ("python", "uv.lock", False),
+        ("flat", "product/generated/aliases.src", True),
+        ("flat", "product/generated/client.gen", False),
+        ("flat", "product/client_test.src", True),
+        ("nested", "product/generated/contract.src", False),
+        ("nested", "qa/extra_test.src", True),
+        ("nested", "api/openapi.yaml", False),
+        ("nested", ".github/workflows/ci.yml", False),
+        ("nested", "package.lock", False),
     ],
 )
 def test_adaptation_guard(publishing, tmp_path, sdk, path, allowed):

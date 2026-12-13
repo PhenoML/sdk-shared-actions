@@ -2,14 +2,62 @@
 
 import json
 import os
+import re
 import subprocess
 from fnmatch import fnmatchcase
 
 CONFIG_PATH = ".github/sdk-automation.json"
+SPEC_PATH = "api/openapi.yaml"
 
 
 def config():
-    return json.loads(subprocess.check_output(["git", "show", f"HEAD:{CONFIG_PATH}"]))
+    try:
+        sdk = json.loads(
+            subprocess.check_output(["git", "show", f"HEAD:{CONFIG_PATH}"])
+        )
+        validate(sdk)
+    except (subprocess.CalledProcessError, TypeError, ValueError) as error:
+        raise SystemExit(f"Invalid SDK policy in {CONFIG_PATH}: {error}") from None
+    return sdk
+
+
+def validate(sdk):
+    def fields(value, required, optional, key):
+        if not isinstance(value, dict):
+            raise TypeError(f"{key} must be an object")
+        if missing := required - value.keys():
+            raise ValueError(f"{key} is missing {', '.join(sorted(missing))}")
+        if unexpected := value.keys() - required - optional:
+            raise ValueError(
+                f"{key} has unknown fields: {', '.join(sorted(unexpected))}"
+            )
+
+    def strings(value, key):
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) or not item.strip() for item in value
+        ):
+            raise ValueError(f"{key} must be an array of nonempty strings")
+
+    fields(
+        sdk,
+        {"name", "upstream", "generated", "maintenance", "adaptation", "release"},
+        {"regeneration"},
+        "policy",
+    )
+    for key in ("name", "upstream"):
+        if not isinstance(sdk[key], str) or not sdk[key].strip():
+            raise ValueError(f"{key} must be a nonempty string")
+    for key in ("generated", "maintenance", "regeneration"):
+        strings(sdk.get(key, []), key)
+    for key in ("adaptation", "release"):
+        required = {"include", "tools"} if key == "adaptation" else {"include"}
+        fields(sdk[key], required, {"exclude"}, key)
+        for field, value in sdk[key].items():
+            strings(value, f"{key}.{field}")
+    if any(
+        not re.fullmatch(r"[a-zA-Z0-9_-]+", tool) for tool in sdk["adaptation"]["tools"]
+    ):
+        raise ValueError("adaptation.tools must contain only command names")
 
 
 def git_paths(*args):
@@ -24,3 +72,7 @@ def allowed(path, rules):
     return matches(path, rules["include"]) and not matches(
         path, rules.get("exclude", [])
     )
+
+
+def can_adapt(path, sdk):
+    return allowed(path, sdk["adaptation"]) and not matches(path, sdk["generated"])

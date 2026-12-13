@@ -11,10 +11,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = (
-    Path(__file__).resolve().parents[1]
-    / "import-dispatched-openapi-spec/import-spec.py"
-)
+SCRIPT = Path(__file__).resolve().parents[1] / "sdk-automation/import-spec.py"
 SPEC = b"openapi: 3.0.0\n"
 
 

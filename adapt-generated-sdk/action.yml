@@ -24,7 +24,7 @@ runs:
         prompt: Read and follow the instructions in .github/prompts/adapt-to-generated-changes.md
         claude_args: >-
           --model opus --max-turns 40 --permission-mode dontAsk
-          --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),${{ steps.before.outputs.tools }}"
+          --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*)${{ steps.before.outputs.tools }}"
     - shell: bash
       env:
         BEFORE: ${{ steps.before.outputs.tree }}
