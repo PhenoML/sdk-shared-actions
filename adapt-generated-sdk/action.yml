@@ -1,4 +1,4 @@
-name: Adapt Phenostore SDK
+name: Adapt generated SDK
 description: Repair handwritten SDK compatibility after regeneration
 runs:
   using: composite

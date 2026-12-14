@@ -1,5 +1,5 @@
 name: Import dispatched OpenAPI spec
-description: Decode the Phenostore spec-updated payload into api/openapi.yaml
+description: Decode the spec-updated payload into api/openapi.yaml
 runs:
   using: composite
   steps:

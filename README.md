@@ -38,7 +38,7 @@ Shared GitHub Actions and reusable workflows for the Phenoml SDK repos.
   workflows, which could race (extract reading a stale spec) and never
   self-heal. See the workflow header for inputs.
 
-## Phenostore SDK automation
+## SDK regeneration and maintenance
 
 Run the regeneration and maintenance actions from a clean checkout of `main`.
 They use Git, Python 3.11+ and the GitHub CLI. Each SDK keeps generation and
@@ -74,8 +74,10 @@ regeneration automatically.
   compatibility failure. Re-run SDK validation on the adapted files.
 - `find-generator-pr` reports an open generator maintenance branch so the
   caller can skip a duplicate upgrade.
-- `publish-sdk-regeneration` compares the staged tree before and after drafting
-  PR metadata. Set `adapted: 'true'` for regeneration after validating the
+- `publish-sdk-regeneration` reads the SDK's committed
+  `.github/prompts/generate-pr-metadata.md` to draft PR metadata when staged
+  changes may affect consumers. It compares the staged tree before and after
+  drafting. Set `adapted: 'true'` for regeneration after validating the
   wrapper changes. Maintenance publishes generator changes to a per-run
   branch after the SDK checks pass.
 - `check-sdk-release-title` reads policy from the PR's base commit. If no

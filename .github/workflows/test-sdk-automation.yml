@@ -1,4 +1,4 @@
-name: Test Phenostore actions
+name: Test SDK automation
 on:
   push:
     branches: [main]
