@@ -32,10 +32,7 @@ Everything else — `ci`, `chore`, `docs`, `build`, `refactor`, `test`, `style`,
 ### Rule of thumb: does the change affect consumers?
 
 Use a releasing prefix (`feat`/`fix`/`deps`) when the change affects a composite
-action or reusable workflow that SDK repos call. This includes the Phenostore
-actions `import-dispatched-openapi-spec`, `adapt-generated-sdk`,
-`find-generator-pr`, `publish-sdk-regeneration`, `check-sdk-release-title`, and
-`validate-sdk-policy`.
+action or reusable workflow that repos call.
 
 For changes with **no effect on external consumers**, use a non-releasing prefix
 so release-please doesn't cut a pointless release:
