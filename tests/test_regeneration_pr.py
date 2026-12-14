@@ -83,9 +83,6 @@ if args[:2] == ["pr", "list"]:
         "GH_REPO": "example/sdk",
         "GH_TOKEN": "fake-test-token",
         "GITHUB_EVENT_NAME": "repository_dispatch",
-        "SPEC_SHA": "deadbeef",
-        "PHENOSTORE_SHA": "deadbeef" * 5,
-        "UPSTREAM_PR_TITLE": "feat: confidential canary",
         "PR_METADATA": "",
         "TEST_GH_CALLS": str(calls),
     }
@@ -116,7 +113,7 @@ if args[:2] == ["pr", "list"]:
         def change(self):
             (checkout / "api/openapi.yaml").write_text("updated spec\n")
             (checkout / "product/generated/contract.src").write_text("updated client\n")
-            (checkout / "README.md").write_text("unrelated change\n")
+            (checkout / "README.md").write_text("unrelated confidential canary\n")
 
         def calls(self):
             return [json.loads(line) for line in calls.read_text().splitlines()]
@@ -140,7 +137,7 @@ def metadata(title, **overrides):
     return json.dumps(
         {
             "title": title,
-            "summary": "Update conditional FHIR requests.",
+            "summary": "Update conditional API requests.",
             "changelog": ["Update how the SDK parses a conditional response."],
             "migration": "",
             **overrides,
@@ -178,9 +175,7 @@ def test_no_changes_without_upstream_spec_preserves_pending_pr(publishing, event
     git(publishing.checkout, "switch", "main")
     previous_calls = len(publishing.calls())
 
-    result = publishing.run(
-        GITHUB_EVENT_NAME=event, TEST_PR_NUMBER="42", SPEC_SHA="", PHENOSTORE_SHA=""
-    )
+    result = publishing.run(GITHUB_EVENT_NAME=event, TEST_PR_NUMBER="42")
 
     assert result.returncode == 0, result.stderr
     assert "already match main" in result.stdout
@@ -214,7 +209,6 @@ def test_create_pr_commits_only_generated_changes(publishing, event):
         assert f"OpenAPI spec SHA-256 `{digest}`" in request["body"]
     else:
         assert "Regenerated from the committed OpenAPI spec." in request["body"]
-    assert "deadbeef" not in request["body"]
     assert "confidential canary" not in json.dumps(request)
     assert "--draft" in request["args"]
 
@@ -311,7 +305,7 @@ def test_excluded_test_adaptation_uses_internal_metadata(publishing):
     result = publishing.run(
         INCLUDE_WRAPPER_CHANGES="true",
         VALIDATED_TREE=selected["tree"],
-        UPSTREAM_PR_TITLE="fix: change an upstream endpoint",
+        PR_METADATA=metadata("fix: change an upstream endpoint"),
     )
     assert result.returncode == 0, result.stderr
     request = publishing.calls()[-1]
@@ -322,7 +316,7 @@ def test_excluded_test_adaptation_uses_internal_metadata(publishing):
         "Publish internal changes from the validated Flat SDK regeneration."
         in request["body"]
     )
-    assert "change an upstream endpoint" not in request["body"]
+    assert "change an upstream endpoint" not in json.dumps(request)
     assert "--draft" not in request["args"]
 
 
@@ -400,13 +394,13 @@ def test_concurrent_branch_update_is_not_overwritten(publishing):
 @pytest.mark.parametrize(
     "title",
     [
-        "feat: add Encounter support",
+        "feat: add filtering support",
         "feat!: remove obsolete resource exports",
-        "fix: preserve empty Bundle responses",
+        "fix: preserve empty list responses",
         "chore: refresh generated documentation",
-        "feat(patients): add search",
-        "feat(patients)!: remove legacy search",
-        "fix(bundle): preserve empty responses",
+        "feat(items): add search",
+        "feat(items)!: remove legacy search",
+        "fix(pagination): preserve empty responses",
         "chore(docs): refresh generated documentation",
     ],
 )
@@ -415,7 +409,7 @@ def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
     selected = publishing.check()
     assert selected["changed"] == "true"
     migration = (
-        "Call `update_by_search` with the original arguments."
+        "Call `search_items` with the original arguments."
         if title.split(": ", 1)[0].endswith("!")
         else ""
     )
@@ -428,7 +422,7 @@ def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
     request = publishing.calls()[-1]
     assert request["args"][request["args"].index("--title") + 1] == title
     assert "--draft" not in request["args"]
-    assert "## Summary\n\nUpdate conditional FHIR requests." in request["body"]
+    assert "## Summary\n\nUpdate conditional API requests." in request["body"]
     assert (
         "## Changelog\n\n- Update how the SDK parses a conditional response."
         in request["body"]
@@ -486,8 +480,8 @@ def test_missing_or_invalid_title_uses_public_diff_in_draft(publishing, title):
         "not JSON",
         '{"title":"feat: partial response"}',
         metadata("feat!: remove the method"),
-        metadata("feat(patients)!: remove the method"),
-        metadata("fix(patients)!: remove the method", migration="Use search instead."),
+        metadata("feat(items)!: remove the method"),
+        metadata("fix(items)!: remove the method", migration="Use search instead."),
         metadata("feat: add the method", changelog=[]),
     ],
 )
@@ -586,7 +580,7 @@ def test_contract_only_skips_claude_and_cannot_release(publishing, sdk):
         "chore: sync the upstream OpenAPI contract"
     )
     assert "--draft" not in publishing.calls()[-1]["args"]
-    assert "confidential canary" not in json.dumps(publishing.calls())
+    assert "misleading feature" not in json.dumps(publishing.calls())
 
 
 def test_manual_changes_preserve_pending_upstream_pr(publishing):
