@@ -10,7 +10,7 @@ This action **does not commit** — it only writes the file. Committing is
 handled separately by [`commit-artifacts`](../commit-artifacts) so the spec
 and other generated artifacts (e.g. `code-examples.json`) can be written back
 in a single commit. Most callers should not invoke this action directly;
-use the [`sync-fern-artifacts`](../.github/workflows/sync-fern-artifacts.yml)
+use the [`sync-fern-artifacts`](../.github/workflows/sync-fern-artifacts/README.md)
 reusable workflow, which runs bundle → extract → commit in one ordered run.
 
 ## Usage
