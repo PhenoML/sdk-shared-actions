@@ -41,7 +41,7 @@ This action reads the bundled `openapi.json` and **writes** `code-examples.json`
 to the working tree — it does **not** commit. Because the manifest is derived
 from the spec, it must run *after* [`bundle-openapi-spec`](../bundle-openapi-spec)
 has written the current spec, and the result should be committed alongside the
-spec. The [`sync-fern-artifacts`](../.github/workflows/sync-fern-artifacts.yml)
+spec. The [`sync-fern-artifacts`](../.github/workflows/sync-fern-artifacts/README.md)
 reusable workflow wires up that ordering (bundle → extract → commit in one run);
 prefer it over invoking this action directly:
 
