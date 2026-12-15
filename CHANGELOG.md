@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/PhenoML/sdk-shared-actions/compare/1.3.1...1.4.0) (2026-12-15)
+
+
+### Features
+
+* add shared actions for OpenAPI SDK regeneration and release classification ([#49](https://github.com/PhenoML/sdk-shared-actions/issues/49)) ([01b376f](https://github.com/PhenoML/sdk-shared-actions/commit/01b376f822df4aa5d23dec05639e6c0946a7c1d2))
+
 ## [1.3.1](https://github.com/PhenoML/sdk-shared-actions/compare/1.3.0...1.3.1) (2026-07-10)
 
 
