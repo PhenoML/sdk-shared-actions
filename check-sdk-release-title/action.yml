@@ -1,0 +1,9 @@
+name: Check SDK release title
+description: Require a ci or chore title for internal-only changes
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../sdk-automation/run.py" check-title

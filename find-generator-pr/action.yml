@@ -1,0 +1,20 @@
+name: Find pending generator maintenance
+description: Skip duplicate maintenance while an upgrade awaits review
+outputs:
+  branch:
+    description: Existing maintenance branch, or empty
+    value: ${{ steps.find.outputs.branch }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        branch=$(gh pr list --base main --state open --limit 100 --json headRefName,isCrossRepository \
+          --jq '[.[] | select(.isCrossRepository == false) | select(.headRefName | startswith("maintenance/generator-"))][0].headRefName // ""')
+        echo "branch=$branch" >> "$GITHUB_OUTPUT"
+        if [[ -n "$branch" ]]; then
+          echo "::notice::Skipping generator update while $branch awaits review."
+        fi

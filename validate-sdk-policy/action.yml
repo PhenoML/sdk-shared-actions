@@ -1,0 +1,7 @@
+name: Validate SDK automation policy
+description: Validate the proposed SDK policy and its path examples
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/../sdk-automation/run.py" verify-policy
