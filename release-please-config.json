@@ -4,17 +4,6 @@
   "include-component-in-tag": false,
   "include-v-in-tag": false,
   "packages": {
-    ".": {
-      "extra-files": [
-        {
-          "type": "generic",
-          "path": ".github/workflows/sync-fern-artifacts.yml"
-        },
-        {
-          "type": "generic",
-          "path": ".github/workflows/sdk-release-gate.yml"
-        }
-      ]
-    }
+    ".": {}
   }
 }

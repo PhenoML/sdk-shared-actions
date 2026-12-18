@@ -8,9 +8,13 @@ Shared GitHub Actions and reusable workflows for the Phenoml SDK repos. See
 Releases are automated by **release-please** (`.github/workflows/release-please.yml`).
 It maintains a rolling release PR off `main` and decides the next version
 **entirely from commit-message prefixes**, so every commit must follow
-[Conventional Commits](https://www.conventionalcommits.org). A release also
-rewrites the sibling-action pins inside reusable workflows in lockstep, and
-tags are unprefixed (`1.0.0`, not `v1.0.0`).
+[Conventional Commits](https://www.conventionalcommits.org). Release tags
+are unprefixed (`1.0.0`, not `v1.0.0`).
+
+Reusable workflows pin sibling actions to full commit SHAs. When a workflow
+needs a newer sibling action, publish that action's change first. Then update
+the workflow pin to the commit for that release and update the adjacent version
+comment. Release Please leaves these SHA pins alone.
 
 PR titles should also use Conventional Commit format, because squash merges use
 the PR title as the final commit message by default.
