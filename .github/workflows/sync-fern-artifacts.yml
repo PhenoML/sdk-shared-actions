@@ -8,11 +8,6 @@ name: sync-fern-artifacts
 # (extract reading a stale spec) and never self-heal (a GITHUB_TOKEN push from
 # bundle does not re-trigger extract).
 #
-# The sibling composite actions below are pinned to an immutable release tag,
-# so a given version of this workflow always runs the same action versions
-# rather than drifting with main. release-please keeps these pins in lockstep
-# with the release: the `# x-release-please-version` markers make it rewrite
-# each pin to the new version in the release PR (see release-please.yml).
 on:
   workflow_call:
     inputs:
@@ -48,7 +43,7 @@ jobs:
       METADATA_PATH: ${{ inputs.metadata-path }}
     steps:
       - name: Checkout PR branch
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.HEAD_REF }}
 
@@ -56,14 +51,14 @@ jobs:
       #    the originGitCommit it fetched as an output for the commit message.
       - name: Bundle OpenAPI spec
         id: bundle
-        uses: PhenoML/sdk-shared-actions/bundle-openapi-spec@1.4.0 # x-release-please-version
+        uses: PhenoML/sdk-shared-actions/bundle-openapi-spec@6b585a6815a494864eb97d2d4fe6902f3493890e # 1.4.0
         with:
           metadata-path: ${{ env.METADATA_PATH }}
           output-path: ${{ env.SPEC_PATH }}
 
       # 2) Read the spec just written; write code-examples.json (no commit).
       - name: Extract code examples
-        uses: PhenoML/sdk-shared-actions/extract-code-examples@1.4.0 # x-release-please-version
+        uses: PhenoML/sdk-shared-actions/extract-code-examples@6b585a6815a494864eb97d2d4fe6902f3493890e # 1.4.0
         with:
           spec: ${{ env.SPEC_PATH }}
 
@@ -79,7 +74,7 @@ jobs:
       #    created, so the re-run never appears. It only skips Actions workflow
       #    runs, not webhook-driven checks (e.g. Bugbot), which still fire.
       - name: Commit generated artifacts
-        uses: PhenoML/sdk-shared-actions/commit-artifacts@1.4.0 # x-release-please-version
+        uses: PhenoML/sdk-shared-actions/commit-artifacts@6b585a6815a494864eb97d2d4fe6902f3493890e # 1.4.0
         with:
           paths: |
             ${{ env.SPEC_PATH }}

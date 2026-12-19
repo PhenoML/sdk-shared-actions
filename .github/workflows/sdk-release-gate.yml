@@ -79,7 +79,7 @@ jobs:
       VERSION_TAG_PREFIX: ${{ inputs.version-tag-prefix }}
     steps:
       - name: Checkout release commit
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -216,7 +216,7 @@ jobs:
 
       - name: Verify bundled OpenAPI spec
         if: steps.check.outputs.should_publish == 'true'
-        uses: PhenoML/sdk-shared-actions/verify-openapi-spec@1.4.0 # x-release-please-version
+        uses: PhenoML/sdk-shared-actions/verify-openapi-spec@6b585a6815a494864eb97d2d4fe6902f3493890e # 1.4.0
         with:
           metadata-path: ${{ env.METADATA_PATH }}
           spec-path: ${{ env.SPEC_PATH }}
